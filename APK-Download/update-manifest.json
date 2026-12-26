@@ -3,7 +3,7 @@
   "versionCode": 10,
   "versionName": "1.9.0",
   "apkUrl": "https://github.com/TanvirAhmedgpt/Ultra-FPS-BOOST-/releases/download/v1.9.0/ULTRA-FPS-v1.9.0-debug.apk",
-  "sha256": "86037cea5123c369a48b177870b72e55183d4b66783b702294b38112e5f",
+  "sha256": "86037cea5123c369a48b177870b72e55183d4b66783b177205b93dd56524deac",
   "releaseNotes": "v1.9.0: Real Gaming Sensi & DPI Engine (Balanced / Fast Drag / Ultra Sensi) via Shizuku with automatic DPI & Pointer Speed reset on exit, Instant Accessibility Auto Game Space Watcher + Top Welcome Banner + Edge Handle (works even when ULTRA FPS is closed), 1-tap Non-Shizuku Pointer/DPI shortcuts, and Animated + Illustrated Step-by-Step User Guide.",
   "mandatory": true,
   "minSupportedVersion": 10,
