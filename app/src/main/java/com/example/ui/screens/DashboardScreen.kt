@@ -96,6 +96,7 @@ fun DashboardScreen(
     isBoosted: Boolean,
     assistantRunning: Boolean,
     latestReport: BoostReport?,
+    stability: com.example.model.StabilityAssessment,
     onUltraBoostClick: () -> Unit,
     onLaunchGame: (DetectedGame) -> Unit,
     onNavigate: (String) -> Unit,
@@ -232,6 +233,49 @@ fun DashboardScreen(
                             color = ElectricCyan.copy(alpha = 0.9f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
+        // Real-telemetry Gaming Readiness Score
+        item {
+            val scoreColor = when {
+                stability.score >= 82 -> EmeraldSafe
+                stability.score >= 62 -> ElectricCyan
+                else -> AmberWarm
+            }
+            HudPanel(borderColor = scoreColor.copy(alpha = 0.55f), accentGlow = scoreColor) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "${stability.score}",
+                            fontFamily = OrbitronFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 28.sp,
+                            color = scoreColor
+                        )
+                        Text(
+                            text = "SCORE",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = localizedText(languageMode, stability.labelEn, stability.labelBn),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = localizedText(languageMode, stability.tipEn, stability.tipBn),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
                         )
                     }
                 }

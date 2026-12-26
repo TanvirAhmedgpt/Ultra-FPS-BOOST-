@@ -9,10 +9,14 @@ import com.example.data.local.BoostSessionEntity
 import com.example.data.local.DetectedGameEntity
 import com.example.data.preferences.UserSettings
 import com.example.engine.GameDetector
+import com.example.engine.GitHubReleasesApiClient
 import com.example.engine.PerformanceEngine
 import com.example.engine.PermissionHelper
+import com.example.engine.StabilityScoreEngine
 import com.example.engine.UpdateChecker
+import com.example.model.AdminDashboardState
 import com.example.model.BoostReport
+import com.example.model.CompatibilityItem
 import com.example.model.DetectedGame
 import com.example.model.DeviceProfile
 import com.example.model.LanguageMode
@@ -21,6 +25,7 @@ import com.example.model.OptimizationStep
 import com.example.model.PermissionItem
 import com.example.model.PermissionKey
 import com.example.model.ReleaseConfig
+import com.example.model.StabilityAssessment
 import com.example.model.UpdateCheckState
 import com.example.model.UpdateManifest
 import com.example.service.FloatingAssistantService
@@ -102,6 +107,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _isProbingPing = MutableStateFlow(false)
     val isProbingPing: StateFlow<Boolean> = _isProbingPing.asStateFlow()
 
+    private val _stability = MutableStateFlow(
+        StabilityScoreEngine.evaluate(_telemetry.value, _deviceProfile.value)
+    )
+    val stability: StateFlow<StabilityAssessment> = _stability.asStateFlow()
+
+    private val _compatibilityMatrix = MutableStateFlow(
+        StabilityScoreEngine.buildCompatibilityMatrix(application, _deviceProfile.value)
+    )
+    val compatibilityMatrix: StateFlow<List<CompatibilityItem>> = _compatibilityMatrix.asStateFlow()
+
+    private val _adminState = MutableStateFlow(AdminDashboardState())
+    val adminState: StateFlow<AdminDashboardState> = _adminState.asStateFlow()
+
+    // Strictly in-memory owner PAT — never written to disk or SharedPreferences/DataStore!
+    private var sessionOwnerToken: String? = null
+
     private var lastPingMs: Int? = null
     private var lastJitterMs: Int? = null
     private var lastNetworkStatus: String = "Tap probe"
@@ -132,6 +153,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             while (isActive) {
                 val snap = monitor.captureTelemetry(lastPingMs, lastJitterMs, lastNetworkStatus)
                 _telemetry.value = snap
+                _stability.value = StabilityScoreEngine.evaluate(snap, _deviceProfile.value)
                 _fpsHistory.value = (_fpsHistory.value + snap.appUiFps).takeLast(24)
                 _ramHistory.value = (_ramHistory.value + snap.ramUsagePercent.toFloat()).takeLast(24)
                 _tempHistory.value = (_tempHistory.value + snap.batteryTempCelsius).takeLast(24)
@@ -142,6 +164,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshPermissions(context: Context = app) {
         _permissions.value = PermissionHelper.getAllPermissionItems(context)
+        _compatibilityMatrix.value = StabilityScoreEngine.buildCompatibilityMatrix(context, _deviceProfile.value)
     }
 
     fun openPermission(context: Context, key: PermissionKey) {
@@ -363,7 +386,85 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { dao.clearBoostSessions() }
     }
 
+    fun refreshAdminStatus() {
+        sound.playClick()
+        viewModelScope.launch {
+            _adminState.value = _adminState.value.copy(isLoading = true, errorMessage = null)
+            val payload = GitHubReleasesApiClient.fetchPublicStatus()
+            val totalDownloads = payload.releases.sumOf { it.totalDownloads }
+            _adminState.value = _adminState.value.copy(
+                isLoading = false,
+                serverReachable = payload.serverReachable,
+                releases = payload.releases,
+                latestWorkflowRun = payload.latestRun,
+                totalAllTimeDownloads = totalDownloads,
+                errorMessage = payload.errorMessage
+            )
+        }
+    }
+
+    fun verifyOwnerToken(token: String) {
+        sound.playClick()
+        viewModelScope.launch {
+            _adminState.value = _adminState.value.copy(dispatchMessage = "Verifying owner identity...")
+            val result = GitHubReleasesApiClient.verifyOwnerToken(token)
+            result.onSuccess { login ->
+                sessionOwnerToken = token.trim()
+                _adminState.value = _adminState.value.copy(
+                    isOwnerVerified = true,
+                    verifiedLogin = login,
+                    dispatchMessage = "Owner verified for this session."
+                )
+            }.onFailure { err ->
+                sessionOwnerToken = null
+                _adminState.value = _adminState.value.copy(
+                    isOwnerVerified = false,
+                    verifiedLogin = null,
+                    dispatchMessage = err.message ?: "Verification failed."
+                )
+            }
+        }
+    }
+
+    fun lockOwnerSession() {
+        sound.playClick()
+        sessionOwnerToken = null
+        _adminState.value = _adminState.value.copy(
+            isOwnerVerified = false,
+            verifiedLogin = null,
+            dispatchMessage = "Owner session locked & token cleared."
+        )
+    }
+
+    fun dispatchReleaseBuild(releaseNotes: String, mandatory: Boolean) {
+        val token = sessionOwnerToken
+        if (token.isNullOrBlank()) {
+            _adminState.value = _adminState.value.copy(dispatchMessage = "Verify owner session first.")
+            return
+        }
+        sound.playConfirm()
+        viewModelScope.launch {
+            _adminState.value = _adminState.value.copy(isDispatching = true, dispatchMessage = "Triggering GitHub Actions...")
+            val res = GitHubReleasesApiClient.triggerReleaseWorkflow(
+                token = token,
+                branch = "release",
+                releaseNotes = releaseNotes,
+                mandatory = mandatory
+            )
+            res.onSuccess { msg ->
+                _adminState.value = _adminState.value.copy(isDispatching = false, dispatchMessage = msg)
+                refreshAdminStatus()
+            }.onFailure { err ->
+                _adminState.value = _adminState.value.copy(
+                    isDispatching = false,
+                    dispatchMessage = err.message ?: "Dispatch failed."
+                )
+            }
+        }
+    }
+
     override fun onCleared() {
+        sessionOwnerToken = null
         monitor.stopFrameMonitoring()
         sound.release()
         super.onCleared()

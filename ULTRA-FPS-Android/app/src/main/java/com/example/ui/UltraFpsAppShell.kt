@@ -1,0 +1,525 @@
+package com.example.ui
+
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.example.model.AppRoutes
+import com.example.ui.components.CyberBackground
+import com.example.ui.screens.AssistantScreen
+import com.example.ui.screens.BoostScreen
+import com.example.ui.screens.DashboardScreen
+import com.example.ui.screens.DeveloperScreen
+import com.example.ui.screens.GamesScreen
+import com.example.ui.screens.MonitorScreen
+import com.example.ui.screens.PermissionsScreen
+import com.example.ui.screens.PrivacyScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.SplashScreen
+import com.example.ui.screens.UpdatesScreen
+import com.example.ui.theme.ElectricCyan
+import com.example.ui.theme.HudCardElevated
+import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.VoidBlack
+
+private data class NavTabItem(
+    val route: String,
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector
+)
+
+private val primaryTabs = listOf(
+    NavTabItem(AppRoutes.DASHBOARD, "Home", Icons.Rounded.Dashboard, Icons.Outlined.Dashboard),
+    NavTabItem(AppRoutes.GAMES, "Games", Icons.Rounded.SportsEsports, Icons.Outlined.SportsEsports),
+    NavTabItem(AppRoutes.BOOST, "Boost", Icons.Rounded.Bolt, Icons.Outlined.Bolt),
+    NavTabItem(AppRoutes.MONITOR, "Monitor", Icons.Rounded.Speed, Icons.Outlined.Speed),
+    NavTabItem(AppRoutes.ASSISTANT, "HUD", Icons.Rounded.Widgets, Icons.Outlined.Widgets)
+)
+
+@Composable
+fun UltraFpsAppShell(viewModel: MainViewModel) {
+    val context = LocalContext.current
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route ?: AppRoutes.SPLASH
+
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val profile by viewModel.deviceProfile.collectAsStateWithLifecycle()
+    val telemetry by viewModel.telemetry.collectAsStateWithLifecycle()
+    val fpsHistory by viewModel.fpsHistory.collectAsStateWithLifecycle()
+    val ramHistory by viewModel.ramHistory.collectAsStateWithLifecycle()
+    val tempHistory by viewModel.tempHistory.collectAsStateWithLifecycle()
+    val games by viewModel.games.collectAsStateWithLifecycle()
+    val isScanningGames by viewModel.isScanningGames.collectAsStateWithLifecycle()
+    val permissions by viewModel.permissions.collectAsStateWithLifecycle()
+    val isBoosting by viewModel.isBoosting.collectAsStateWithLifecycle()
+    val isBoosted by viewModel.isBoosted.collectAsStateWithLifecycle()
+    val boostSteps by viewModel.boostSteps.collectAsStateWithLifecycle()
+    val latestReport by viewModel.latestReport.collectAsStateWithLifecycle()
+    val boostHistory by viewModel.boostHistory.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+    val showUpdateDialog by viewModel.showUpdateDialog.collectAsStateWithLifecycle()
+    val isProbingPing by viewModel.isProbingPing.collectAsStateWithLifecycle()
+    val stability by viewModel.stability.collectAsStateWithLifecycle()
+    val compatibilityMatrix by viewModel.compatibilityMatrix.collectAsStateWithLifecycle()
+    val adminState by viewModel.adminState.collectAsStateWithLifecycle()
+    val assistantRunning by viewModel.assistantRunning.collectAsStateWithLifecycle()
+    val assistantMinimized by viewModel.assistantMinimized.collectAsStateWithLifecycle()
+
+    // Pause ambient music automatically when app leaves foreground
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    viewModel.sound.setAppForeground(true)
+                    viewModel.sound.setGameActive(false)
+                    viewModel.refreshPermissions(context)
+                }
+                Lifecycle.Event.ON_PAUSE -> {
+                    viewModel.sound.setAppForeground(false)
+                }
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val showChrome = currentRoute in primaryTabs.map { it.route }
+
+    val navigateToTab: (String) -> Unit = { route ->
+        viewModel.sound.playClick()
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    val navigateToScreen: (String) -> Unit = { route ->
+        viewModel.sound.playClick()
+        if (route in primaryTabs.map { it.route }) {
+            navigateToTab(route)
+        } else {
+            navController.navigate(route) { launchSingleTop = true }
+        }
+    }
+
+    CyberBackground {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useRail = maxWidth >= 600.dp && showChrome
+
+            if (useRail) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    NavigationRail(
+                        containerColor = ObsidianSurface,
+                        modifier = Modifier.fillMaxHeight()
+                    ) {
+                        primaryTabs.forEach { tab ->
+                            val selected = currentRoute == tab.route
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { navigateToTab(tab.route) },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = tab.label
+                                    )
+                                },
+                                label = { Text(tab.label) },
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = VoidBlack,
+                                    selectedTextColor = ElectricCyan,
+                                    indicatorColor = ElectricCyan,
+                                    unselectedIconColor = TextSecondary,
+                                    unselectedTextColor = TextSecondary
+                                )
+                            )
+                        }
+                    }
+                    Scaffold(
+                        containerColor = Color.Transparent,
+                        modifier = Modifier.weight(1f)
+                    ) { innerPadding ->
+                        UltraFpsNavHost(
+                            navController = navController,
+                            viewModel = viewModel,
+                            settings = settings,
+                            profile = profile,
+                            telemetry = telemetry,
+                            fpsHistory = fpsHistory,
+                            ramHistory = ramHistory,
+                            tempHistory = tempHistory,
+                            games = games,
+                            isScanningGames = isScanningGames,
+                            permissions = permissions,
+                            isBoosting = isBoosting,
+                            isBoosted = isBoosted,
+                            boostSteps = boostSteps,
+                            latestReport = latestReport,
+                            boostHistory = boostHistory,
+                            updateState = updateState,
+                            isProbingPing = isProbingPing,
+                            stability = stability,
+                            compatibilityMatrix = compatibilityMatrix,
+                            adminState = adminState,
+                            assistantRunning = assistantRunning,
+                            assistantMinimized = assistantMinimized,
+                            onNavigate = navigateToScreen,
+                            contentPadding = innerPadding
+                        )
+                    }
+                }
+            } else {
+                Scaffold(
+                    containerColor = Color.Transparent,
+                    bottomBar = {
+                        if (showChrome) {
+                            NavigationBar(containerColor = ObsidianSurface.copy(alpha = 0.96f)) {
+                                primaryTabs.forEach { tab ->
+                                    val selected = currentRoute == tab.route
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = { navigateToTab(tab.route) },
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                contentDescription = tab.label
+                                            )
+                                        },
+                                        label = { Text(tab.label) },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = VoidBlack,
+                                            selectedTextColor = ElectricCyan,
+                                            indicatorColor = ElectricCyan,
+                                            unselectedIconColor = TextSecondary,
+                                            unselectedTextColor = TextSecondary
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                ) { innerPadding ->
+                    UltraFpsNavHost(
+                        navController = navController,
+                        viewModel = viewModel,
+                        settings = settings,
+                        profile = profile,
+                        telemetry = telemetry,
+                        fpsHistory = fpsHistory,
+                        ramHistory = ramHistory,
+                        tempHistory = tempHistory,
+                        games = games,
+                        isScanningGames = isScanningGames,
+                        permissions = permissions,
+                        isBoosting = isBoosting,
+                        isBoosted = isBoosted,
+                        boostSteps = boostSteps,
+                        latestReport = latestReport,
+                        boostHistory = boostHistory,
+                        updateState = updateState,
+                        isProbingPing = isProbingPing,
+                        stability = stability,
+                        compatibilityMatrix = compatibilityMatrix,
+                        adminState = adminState,
+                        assistantRunning = assistantRunning,
+                        assistantMinimized = assistantMinimized,
+                        onNavigate = navigateToScreen,
+                        contentPadding = innerPadding
+                    )
+                }
+            }
+
+            val availableUpdate = updateState as? com.example.model.UpdateCheckState.UpdateAvailable
+            if (showUpdateDialog && availableUpdate != null) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = {
+                        if (!availableUpdate.manifest.mandatory) viewModel.dismissUpdateDialog()
+                    },
+                    containerColor = HudCardElevated,
+                    title = {
+                        Text("Update Available • v${availableUpdate.manifest.versionName}", color = ElectricCyan)
+                    },
+                    text = {
+                        Text(
+                            text = availableUpdate.manifest.releaseNotes.ifBlank {
+                                "A new verified ULTRA FPS update is available on GitHub Releases."
+                            },
+                            color = com.example.ui.theme.TextPrimary
+                        )
+                    },
+                    confirmButton = {
+                        androidx.compose.material3.Button(
+                            onClick = {
+                                viewModel.dismissUpdateDialog()
+                                navigateToScreen(AppRoutes.UPDATES)
+                                viewModel.downloadUpdate(availableUpdate.manifest)
+                            },
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = ElectricCyan,
+                                contentColor = VoidBlack
+                            )
+                        ) {
+                            Text("UPDATE NOW")
+                        }
+                    },
+                    dismissButton = if (!availableUpdate.manifest.mandatory) {
+                        {
+                            androidx.compose.material3.TextButton(onClick = { viewModel.dismissUpdateDialog() }) {
+                                Text("LATER", color = TextSecondary)
+                            }
+                        }
+                    } else null
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UltraFpsNavHost(
+    navController: androidx.navigation.NavHostController,
+    viewModel: MainViewModel,
+    settings: com.example.data.preferences.UserSettings,
+    profile: com.example.model.DeviceProfile,
+    telemetry: com.example.model.LiveTelemetry,
+    fpsHistory: List<Float>,
+    ramHistory: List<Float>,
+    tempHistory: List<Float>,
+    games: List<com.example.model.DetectedGame>,
+    isScanningGames: Boolean,
+    permissions: List<com.example.model.PermissionItem>,
+    isBoosting: Boolean,
+    isBoosted: Boolean,
+    boostSteps: List<com.example.model.OptimizationStep>,
+    latestReport: com.example.model.BoostReport?,
+    boostHistory: List<com.example.data.local.BoostSessionEntity>,
+    updateState: com.example.model.UpdateCheckState,
+    isProbingPing: Boolean,
+    stability: com.example.model.StabilityAssessment,
+    compatibilityMatrix: List<com.example.model.CompatibilityItem>,
+    adminState: com.example.model.AdminDashboardState,
+    assistantRunning: Boolean,
+    assistantMinimized: Boolean,
+    onNavigate: (String) -> Unit,
+    contentPadding: PaddingValues
+) {
+    val context = LocalContext.current
+    val mode = settings.languageMode
+
+    NavHost(navController = navController, startDestination = AppRoutes.SPLASH) {
+        composable(AppRoutes.SPLASH) {
+            SplashScreen(
+                onFinish = {
+                    val missingRequired = permissions.any { it.isRequired && !it.isGranted }
+                    val dest = if (!settings.onboardingCompleted && missingRequired) {
+                        AppRoutes.PERMISSIONS
+                    } else {
+                        AppRoutes.DASHBOARD
+                    }
+                    navController.navigate(dest) {
+                        popUpTo(AppRoutes.SPLASH) { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        composable(AppRoutes.DASHBOARD) {
+            DashboardScreen(
+                languageMode = mode,
+                profile = profile,
+                telemetry = telemetry,
+                games = games,
+                permissions = permissions,
+                isBoosting = isBoosting,
+                isBoosted = isBoosted,
+                assistantRunning = assistantRunning,
+                latestReport = latestReport,
+                stability = stability,
+                onUltraBoostClick = { viewModel.runUltraBoost() },
+                onLaunchGame = { game -> viewModel.launchGame(context, game) },
+                onNavigate = onNavigate,
+                contentPadding = contentPadding
+            )
+        }
+
+        composable(AppRoutes.BOOST) {
+            BoostScreen(
+                languageMode = mode,
+                isBoosting = isBoosting,
+                isBoosted = isBoosted,
+                steps = boostSteps,
+                latestReport = latestReport,
+                onRunBoost = { viewModel.runUltraBoost() },
+                onBack = { navController.popBackStack() },
+                contentPadding = contentPadding
+            )
+        }
+
+        composable(AppRoutes.GAMES) {
+            GamesScreen(
+                languageMode = mode,
+                games = games,
+                isScanning = isScanningGames,
+                onRescan = { viewModel.scanGames() },
+                onLaunchGame = { game -> viewModel.launchGame(context, game) },
+                contentPadding = contentPadding
+            )
+        }
+
+        composable(AppRoutes.MONITOR) {
+            MonitorScreen(
+                languageMode = mode,
+                profile = profile,
+                telemetry = telemetry,
+                fpsHistory = fpsHistory,
+                ramHistory = ramHistory,
+                tempHistory = tempHistory,
+                isProbingPing = isProbingPing,
+                boostHistory = boostHistory,
+                compatibilityMatrix = compatibilityMatrix,
+                onProbePing = { viewModel.probeNetworkPing() },
+                onClearHistory = { viewModel.clearBoostHistory() },
+                contentPadding = contentPadding
+            )
+        }
+
+        composable(AppRoutes.ASSISTANT) {
+            AssistantScreen(
+                languageMode = mode,
+                settings = settings,
+                telemetry = telemetry,
+                assistantRunning = assistantRunning,
+                assistantMinimized = assistantMinimized,
+                onStartOverlay = { expanded -> viewModel.startAssistantOverlay(context, expanded) },
+                onStopOverlay = { viewModel.stopAssistantOverlay(context) },
+                onToggleAutoStart = { viewModel.setAutoStartAssistant(it) },
+                onToggleEdgeHandle = { viewModel.setShowEdgeHandle(it) },
+                onOpenPermissions = { onNavigate(AppRoutes.PERMISSIONS) },
+                onBack = { navController.popBackStack() },
+                contentPadding = contentPadding
+            )
+        }
+
+        composable(AppRoutes.PERMISSIONS) {
+            PermissionsScreen(
+                languageMode = mode,
+                permissions = permissions,
+                onRefresh = { viewModel.refreshPermissions(context) },
+                onOpenSettings = { key -> viewModel.openPermission(context, key) },
+                onContinueToDashboard = {
+                    viewModel.markOnboardingDone()
+                    navController.navigate(AppRoutes.DASHBOARD) {
+                        popUpTo(AppRoutes.PERMISSIONS) { inclusive = true }
+                    }
+                },
+                onBack = if (navController.previousBackStackEntry != null) {
+                    { navController.popBackStack() }
+                } else {
+                    null
+                },
+                contentPadding = contentPadding
+            )
+        }
+
+        composable(AppRoutes.UPDATES) {
+            UpdatesScreen(
+                languageMode = mode,
+                savedManifestUrl = settings.updateManifestUrl,
+                updateState = updateState,
+                onSaveAndCheck = { url -> viewModel.saveAndCheckUpdates(url) },
+                onDownloadUpdate = { manifest -> viewModel.downloadUpdate(manifest) },
+                onInstallUpdate = { path -> viewModel.installDownloadedUpdate(context, path) },
+                onBack = { navController.popBackStack() },
+                contentPadding = contentPadding
+            )
+        }
+
+        composable(AppRoutes.ADMIN) {
+            com.example.ui.screens.AdminDashboardScreen(
+                languageMode = mode,
+                state = adminState,
+                onRefreshStatus = { viewModel.refreshAdminStatus() },
+                onVerifyOwnerToken = { token -> viewModel.verifyOwnerToken(token) },
+                onLockOwnerSession = { viewModel.lockOwnerSession() },
+                onDispatchReleaseBuild = { notes, mandatory -> viewModel.dispatchReleaseBuild(notes, mandatory) },
+                onBack = { navController.popBackStack() },
+                contentPadding = contentPadding
+            )
+        }
+
+        composable(AppRoutes.DEVELOPER) {
+            DeveloperScreen(
+                languageMode = mode,
+                onBack = { navController.popBackStack() },
+                contentPadding = contentPadding
+            )
+        }
+
+        composable(AppRoutes.SETTINGS) {
+            SettingsScreen(
+                settings = settings,
+                onSetLanguage = { viewModel.setLanguageMode(it) },
+                onSetUiSounds = { viewModel.setUiSounds(it) },
+                onSetBgMusic = { viewModel.setBgMusic(it) },
+                onSetAutoAssistant = { viewModel.setAutoStartAssistant(it) },
+                onSetEdgeHandle = { viewModel.setShowEdgeHandle(it) },
+                onSetThermalGuard = { viewModel.setThermalGuard(it) },
+                onNavigate = onNavigate,
+                onBack = { navController.popBackStack() },
+                contentPadding = contentPadding
+            )
+        }
+
+        composable(AppRoutes.PRIVACY) {
+            PrivacyScreen(
+                languageMode = mode,
+                onBack = { navController.popBackStack() },
+                contentPadding = contentPadding
+            )
+        }
+    }
+}

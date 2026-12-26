@@ -68,6 +68,7 @@ fun MonitorScreen(
     tempHistory: List<Float>,
     isProbingPing: Boolean,
     boostHistory: List<BoostSessionEntity>,
+    compatibilityMatrix: List<com.example.model.CompatibilityItem>,
     onProbePing: () -> Unit,
     onClearHistory: () -> Unit,
     contentPadding: PaddingValues
@@ -282,6 +283,44 @@ fun MonitorScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
+                }
+            }
+
+            // Phase 4 Device Compatibility Matrix
+            item {
+                HudPanel(borderColor = ElectricCyan.copy(alpha = 0.45f)) {
+                    Text(
+                        text = localizedText(languageMode, "DEVICE COMPATIBILITY MATRIX", "ডিভাইস সাপোর্ট তালিকা"),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ElectricCyan
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    compatibilityMatrix.forEach { item ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = localizedText(languageMode, item.featureEn, item.featureBn),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextPrimary
+                                )
+                                Text(
+                                    text = item.detail,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSecondary
+                                )
+                            }
+                            StatusPill(
+                                text = if (item.supported) "SUPPORTED" else "OS LIMIT",
+                                color = if (item.supported) EmeraldSafe else AmberWarm
+                            )
+                        }
+                    }
                 }
             }
 

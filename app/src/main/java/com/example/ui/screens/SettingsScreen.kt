@@ -193,8 +193,11 @@ fun SettingsScreen(
                     SettingsNavRow(Icons.Rounded.Security, localizedText(mode, "Permission Assistant", "পারমিশন অ্যাসিস্ট্যান্ট")) {
                         onNavigate(AppRoutes.PERMISSIONS)
                     }
-                    SettingsNavRow(Icons.Rounded.SystemUpdate, localizedText(mode, "Update Center (Phase 2)", "আপডেট সেন্টার")) {
+                    SettingsNavRow(Icons.Rounded.SystemUpdate, localizedText(mode, "Update Center (GitHub Releases)", "আপডেট সেন্টার")) {
                         onNavigate(AppRoutes.UPDATES)
+                    }
+                    SettingsNavRow(Icons.Rounded.DeveloperMode, localizedText(mode, "Owner Release Hub", "ওনার রিলিজ ড্যাশবোর্ড")) {
+                        onNavigate(AppRoutes.ADMIN)
                     }
                     SettingsNavRow(Icons.Rounded.Policy, localizedText(mode, "Privacy Policy", "প্রাইভেসি পলিসি")) {
                         onNavigate(AppRoutes.PRIVACY)

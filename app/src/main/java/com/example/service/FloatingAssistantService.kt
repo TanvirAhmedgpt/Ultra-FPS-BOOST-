@@ -55,6 +55,9 @@ class FloatingAssistantService : Service() {
     private var tempTextView: TextView? = null
     private var hzTextView: TextView? = null
     private var thermalTextView: TextView? = null
+    private var pingTextView: TextView? = null
+    private var panelBackground: GradientDrawable? = null
+    private var latestPingText: String = "--"
 
     private var monitorJob: Job? = null
     private var showEdgeHandleWhenMinimized: Boolean = true
@@ -180,15 +183,18 @@ class FloatingAssistantService : Service() {
             return
         }
 
+        val bg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(16).toFloat()
+            setColor(Color.parseColor("#E6070C16"))
+            setStroke(dp(1), Color.parseColor("#FF00E5FF"))
+        }
+        panelBackground = bg
+
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(16).toFloat()
-                setColor(Color.parseColor("#E6070C16"))
-                setStroke(dp(1), Color.parseColor("#FF00E5FF"))
-            }
+            background = bg
         }
 
         val header = LinearLayout(this).apply {
@@ -239,14 +245,73 @@ class FloatingAssistantService : Service() {
         tempTextView = metricLine("TEMP: --°C")
         hzTextView = metricLine("DISPLAY: -- Hz")
         thermalTextView = metricLine("THERMAL: --")
+        pingTextView = metricLine("PING: $latestPingText")
 
         container.addView(ramTextView)
         container.addView(tempTextView)
         container.addView(hzTextView)
         container.addView(thermalTextView)
+        container.addView(pingTextView)
+
+        val actionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(6), 0, 0)
+        }
+        val boostPill = TextView(this).apply {
+            text = "BOOST"
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#04070D"))
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(8), dp(5), dp(8), dp(5))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(8).toFloat()
+                setColor(Color.parseColor("#00E5FF"))
+            }
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(4)
+            }
+            setOnClickListener {
+                System.gc()
+                statusTextView?.text = "Safe Trim Done ✓"
+                val snap = telemetryMonitor?.captureTelemetry()
+                if (snap != null) {
+                    ramTextView?.text = "RAM: ${snap.ramUsagePercent}% (${snap.availableRamMb}M)"
+                }
+            }
+        }
+        val pingPill = TextView(this).apply {
+            text = "PING"
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#00E5FF"))
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(8), dp(5), dp(8), dp(5))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(8).toFloat()
+                setColor(Color.parseColor("#162238"))
+                setStroke(dp(1), Color.parseColor("#00E5FF"))
+            }
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(4)
+            }
+            setOnClickListener {
+                pingTextView?.text = "PING: ..."
+                scope.launch {
+                    val res = telemetryMonitor?.measureNetworkLatency(samples = 2)
+                    latestPingText = res?.avgPingMs?.let { "${it}ms" } ?: "Offline"
+                    pingTextView?.text = "PING: $latestPingText"
+                }
+            }
+        }
+        actionRow.addView(boostPill)
+        actionRow.addView(pingPill)
+        container.addView(actionRow)
 
         val params = WindowManager.LayoutParams(
-            dp(168),
+            dp(178),
             WindowManager.LayoutParams.WRAP_CONTENT,
             overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -375,10 +440,19 @@ class FloatingAssistantService : Service() {
             while (isActive) {
                 val snap = telemetryMonitor?.captureTelemetry()
                 if (snap != null && panelView != null) {
-                    ramTextView?.text = "RAM: ${snap.ramUsagePercent}% (${snap.availableRamMb}M free)"
+                    ramTextView?.text = "RAM: ${snap.ramUsagePercent}% (${snap.availableRamMb}M)"
                     tempTextView?.text = "TEMP: ${snap.batteryTempCelsius}°C"
                     hzTextView?.text = "DISPLAY: ${snap.displayRefreshRateHz.toInt()} Hz"
                     thermalTextView?.text = "THERMAL: ${snap.thermalLevel.labelEn}"
+                    val borderHex = when {
+                        snap.batteryTempCelsius >= 42f ||
+                            snap.thermalLevel == com.example.model.ThermalLevel.SEVERE ||
+                            snap.thermalLevel == com.example.model.ThermalLevel.CRITICAL -> "#FFEF4444"
+                        snap.batteryTempCelsius >= 39f ||
+                            snap.thermalLevel == com.example.model.ThermalLevel.MODERATE -> "#FFF59E0B"
+                        else -> "#FF00E5FF"
+                    }
+                    panelBackground?.setStroke(dp(1), Color.parseColor(borderHex))
                 }
 
                 // Check foreground game status when Usage Access is granted

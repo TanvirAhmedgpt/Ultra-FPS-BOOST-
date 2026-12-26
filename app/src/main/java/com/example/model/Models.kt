@@ -160,11 +160,61 @@ sealed interface UpdateCheckState {
 }
 
 object ReleaseConfig {
-    const val GITHUB_REPO_URL = "https://github.com/TanvirAhmedgpt/Ultra-FPS-BOOST-"
+    const val GITHUB_OWNER = "TanvirAhmedgpt"
+    const val GITHUB_REPO_NAME = "Ultra-FPS-BOOST-"
+    const val GITHUB_REPO_URL = "https://github.com/$GITHUB_OWNER/$GITHUB_REPO_NAME"
     const val GITHUB_RELEASES_URL = "$GITHUB_REPO_URL/releases"
+    const val GITHUB_API_BASE = "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO_NAME"
     const val DEFAULT_MANIFEST_URL = "$GITHUB_REPO_URL/releases/latest/download/update-manifest.json"
     const val UPDATE_CHECK_INTERVAL_MS = 12L * 60L * 60L * 1000L
 }
+
+data class GitHubReleaseItem(
+    val tagName: String,
+    val name: String,
+    val publishedAt: String,
+    val isPrerelease: Boolean,
+    val totalDownloads: Long,
+    val apkSizeMb: Double,
+    val htmlUrl: String
+)
+
+data class GitHubWorkflowRun(
+    val name: String,
+    val status: String,
+    val conclusion: String,
+    val branch: String,
+    val updatedAt: String,
+    val htmlUrl: String
+)
+
+data class AdminDashboardState(
+    val isLoading: Boolean = false,
+    val serverReachable: Boolean? = null,
+    val releases: List<GitHubReleaseItem> = emptyList(),
+    val latestWorkflowRun: GitHubWorkflowRun? = null,
+    val totalAllTimeDownloads: Long = 0L,
+    val errorMessage: String? = null,
+    val isOwnerVerified: Boolean = false,
+    val verifiedLogin: String? = null,
+    val dispatchMessage: String? = null,
+    val isDispatching: Boolean = false
+)
+
+data class CompatibilityItem(
+    val featureEn: String,
+    val featureBn: String,
+    val detail: String,
+    val supported: Boolean
+)
+
+data class StabilityAssessment(
+    val score: Int,
+    val labelEn: String,
+    val labelBn: String,
+    val tipEn: String,
+    val tipBn: String
+)
 
 object AppRoutes {
     const val SPLASH = "splash"
@@ -175,6 +225,7 @@ object AppRoutes {
     const val ASSISTANT = "assistant"
     const val PERMISSIONS = "permissions"
     const val UPDATES = "updates"
+    const val ADMIN = "admin"
     const val DEVELOPER = "developer"
     const val SETTINGS = "settings"
     const val PRIVACY = "privacy"

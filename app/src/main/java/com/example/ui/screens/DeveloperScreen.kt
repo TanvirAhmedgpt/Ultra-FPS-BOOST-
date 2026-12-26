@@ -225,10 +225,10 @@ fun DeveloperScreen(
                         color = ElectricCyan
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    RoadmapRow("Phase 1", "Core Android UI, Auto Game Detection, Overlay HUD, Real Telemetry & Boost", "ACTIVE", EmeraldSafe)
-                    RoadmapRow("Phase 2", "GitHub Releases Public APK Manifest, SHA-256 Verifier & Installer", "READY", ElectricCyan)
-                    RoadmapRow("Phase 3", "GitHub Actions CI/CD Auto Signing & Release Pipeline", "PLANNED", PlasmaPurple)
-                    RoadmapRow("Phase 4", "Multi-device Free Fire / PUBG / CODM Hardware Testing", "PLANNED", TextSecondary)
+                    RoadmapRow("Phase 1", "Core Android UI, Auto Game Detection, Overlay HUD, Real Telemetry & Boost", "DONE", EmeraldSafe)
+                    RoadmapRow("Phase 2", "GitHub Releases Manifest, APK Download, SHA-256 Verifier & Installer", "LIVE", EmeraldSafe)
+                    RoadmapRow("Phase 3", "GitHub Actions CI/CD Auto Signing & Owner Release Dashboard", "LIVE", ElectricCyan)
+                    RoadmapRow("Phase 4", "Compatibility Matrix & Multi-device Free Fire / PUBG / CODM Testing", "ACTIVE", PlasmaPurple)
                 }
             }
 

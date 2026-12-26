@@ -101,6 +101,9 @@ fun UltraFpsAppShell(viewModel: MainViewModel) {
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val showUpdateDialog by viewModel.showUpdateDialog.collectAsStateWithLifecycle()
     val isProbingPing by viewModel.isProbingPing.collectAsStateWithLifecycle()
+    val stability by viewModel.stability.collectAsStateWithLifecycle()
+    val compatibilityMatrix by viewModel.compatibilityMatrix.collectAsStateWithLifecycle()
+    val adminState by viewModel.adminState.collectAsStateWithLifecycle()
     val assistantRunning by viewModel.assistantRunning.collectAsStateWithLifecycle()
     val assistantMinimized by viewModel.assistantMinimized.collectAsStateWithLifecycle()
 
@@ -199,6 +202,9 @@ fun UltraFpsAppShell(viewModel: MainViewModel) {
                             boostHistory = boostHistory,
                             updateState = updateState,
                             isProbingPing = isProbingPing,
+                            stability = stability,
+                            compatibilityMatrix = compatibilityMatrix,
+                            adminState = adminState,
                             assistantRunning = assistantRunning,
                             assistantMinimized = assistantMinimized,
                             onNavigate = navigateToScreen,
@@ -256,6 +262,9 @@ fun UltraFpsAppShell(viewModel: MainViewModel) {
                         boostHistory = boostHistory,
                         updateState = updateState,
                         isProbingPing = isProbingPing,
+                        stability = stability,
+                        compatibilityMatrix = compatibilityMatrix,
+                        adminState = adminState,
                         assistantRunning = assistantRunning,
                         assistantMinimized = assistantMinimized,
                         onNavigate = navigateToScreen,
@@ -330,6 +339,9 @@ private fun UltraFpsNavHost(
     boostHistory: List<com.example.data.local.BoostSessionEntity>,
     updateState: com.example.model.UpdateCheckState,
     isProbingPing: Boolean,
+    stability: com.example.model.StabilityAssessment,
+    compatibilityMatrix: List<com.example.model.CompatibilityItem>,
+    adminState: com.example.model.AdminDashboardState,
     assistantRunning: Boolean,
     assistantMinimized: Boolean,
     onNavigate: (String) -> Unit,
@@ -366,6 +378,7 @@ private fun UltraFpsNavHost(
                 isBoosted = isBoosted,
                 assistantRunning = assistantRunning,
                 latestReport = latestReport,
+                stability = stability,
                 onUltraBoostClick = { viewModel.runUltraBoost() },
                 onLaunchGame = { game -> viewModel.launchGame(context, game) },
                 onNavigate = onNavigate,
@@ -407,6 +420,7 @@ private fun UltraFpsNavHost(
                 tempHistory = tempHistory,
                 isProbingPing = isProbingPing,
                 boostHistory = boostHistory,
+                compatibilityMatrix = compatibilityMatrix,
                 onProbePing = { viewModel.probeNetworkPing() },
                 onClearHistory = { viewModel.clearBoostHistory() },
                 contentPadding = contentPadding
@@ -459,6 +473,19 @@ private fun UltraFpsNavHost(
                 onSaveAndCheck = { url -> viewModel.saveAndCheckUpdates(url) },
                 onDownloadUpdate = { manifest -> viewModel.downloadUpdate(manifest) },
                 onInstallUpdate = { path -> viewModel.installDownloadedUpdate(context, path) },
+                onBack = { navController.popBackStack() },
+                contentPadding = contentPadding
+            )
+        }
+
+        composable(AppRoutes.ADMIN) {
+            com.example.ui.screens.AdminDashboardScreen(
+                languageMode = mode,
+                state = adminState,
+                onRefreshStatus = { viewModel.refreshAdminStatus() },
+                onVerifyOwnerToken = { token -> viewModel.verifyOwnerToken(token) },
+                onLockOwnerSession = { viewModel.lockOwnerSession() },
+                onDispatchReleaseBuild = { notes, mandatory -> viewModel.dispatchReleaseBuild(notes, mandatory) },
                 onBack = { navController.popBackStack() },
                 contentPadding = contentPadding
             )

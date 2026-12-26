@@ -70,4 +70,52 @@ class ExampleRobolectricTest {
         )
         assertTrue(com.example.model.ReleaseConfig.DEFAULT_MANIFEST_URL.startsWith("https://"))
     }
+
+    @Test
+    fun `stability score accurately reflects optimal vs hot device telemetry`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val profile = DeviceTelemetryMonitor(context).readDeviceProfile()
+        val coolSnap = com.example.model.LiveTelemetry(
+            ramUsagePercent = 40,
+            batteryTempCelsius = 33f,
+            displayRefreshRateHz = 120f,
+            thermalLevel = com.example.model.ThermalLevel.NORMAL,
+            networkPingMs = 28
+        )
+        val hotSnap = com.example.model.LiveTelemetry(
+            ramUsagePercent = 92,
+            batteryTempCelsius = 45f,
+            displayRefreshRateHz = 60f,
+            thermalLevel = com.example.model.ThermalLevel.CRITICAL,
+            networkPingMs = 190
+        )
+        val coolScore = com.example.engine.StabilityScoreEngine.evaluate(coolSnap, profile).score
+        val hotScore = com.example.engine.StabilityScoreEngine.evaluate(hotSnap, profile).score
+        assertTrue("Expected cool score ($coolScore) > 85", coolScore >= 85)
+        assertTrue("Expected hot score ($hotScore) < 40", hotScore < 40)
+    }
+
+    @Test
+    fun `github releases parser extracts tag, downloads, and apk size`() {
+        val sample = """
+            [
+              {
+                "tag_name": "v1.1.0",
+                "name": "ULTRA FPS v1.1.0",
+                "published_at": "2026-12-26T12:00:00Z",
+                "prerelease": false,
+                "html_url": "https://github.com/TanvirAhmedgpt/Ultra-FPS-BOOST-/releases/tag/v1.1.0",
+                "assets": [
+                  { "name": "ultra-fps.apk", "download_count": 42, "size": 28311552 },
+                  { "name": "update-manifest.json", "download_count": 100, "size": 512 }
+                ]
+              }
+            ]
+        """.trimIndent()
+        val parsed = com.example.engine.GitHubReleasesApiClient.parseReleasesJson(sample)
+        assertEquals(1, parsed.size)
+        assertEquals("v1.1.0", parsed[0].tagName)
+        assertEquals(142L, parsed[0].totalDownloads)
+        assertTrue(parsed[0].apkSizeMb > 25.0)
+    }
 }
