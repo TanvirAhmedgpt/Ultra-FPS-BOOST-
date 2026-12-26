@@ -207,4 +207,115 @@ class ExampleRobolectricTest {
         )
         assertTrue(thermalDiag.isThermalThrottled)
     }
+
+    @Test
+    fun `update checker fallback resolves renamed update-manifest asset and prefers exact name`() {
+        val renamedReleaseJson = """
+            {
+              "tag_name": "v1.3.0",
+              "assets": [
+                { "name": "ULTRA-FPS-v1.3.0-debug.apk", "browser_download_url": "https://github.com/TanvirAhmedgpt/Ultra-FPS-BOOST-/releases/download/v1.3.0/ULTRA-FPS-v1.3.0-debug.apk" },
+                { "name": "update-manifest.1.json", "browser_download_url": "https://github.com/TanvirAhmedgpt/Ultra-FPS-BOOST-/releases/download/v1.3.0/update-manifest.1.json" }
+              ]
+            }
+        """.trimIndent()
+        val renamedResult = UpdateChecker.extractManifestAssetUrlFromReleaseJson(renamedReleaseJson)
+        assertEquals("update-manifest.1.json", renamedResult?.first)
+
+        val bothReleaseJson = """
+            {
+              "tag_name": "v1.4.0",
+              "assets": [
+                { "name": "update-manifest.1.json", "browser_download_url": "https://example.com/update-manifest.1.json" },
+                { "name": "update-manifest.json", "browser_download_url": "https://example.com/update-manifest.json" }
+              ]
+            }
+        """.trimIndent()
+        val exactResult = UpdateChecker.extractManifestAssetUrlFromReleaseJson(bothReleaseJson)
+        assertEquals("update-manifest.json", exactResult?.first)
+
+        val httpOnlyJson = """
+            {
+              "tag_name": "v1.4.0",
+              "assets": [
+                { "name": "update-manifest.json", "browser_download_url": "http://insecure.example.com/update-manifest.json" }
+              ]
+            }
+        """.trimIndent()
+        assertEquals(null, UpdateChecker.extractManifestAssetUrlFromReleaseJson(httpOnlyJson))
+    }
+
+    @Test
+    fun `one-switch game mode exposes WRITE_SETTINGS permission and crosshair defaults safely`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val items = com.example.engine.PermissionHelper.getAllPermissionItems(context)
+        assertTrue(items.any { it.key == com.example.model.PermissionKey.DND_ACCESS })
+        assertTrue(items.any { it.key == com.example.model.PermissionKey.WRITE_SETTINGS })
+
+        val defaults = com.example.data.preferences.UserSettings()
+        assertFalse(defaults.autoDndOnBoost)
+        assertFalse(defaults.crosshairEnabled)
+        assertFalse(defaults.dragGuideEnabled)
+        assertEquals(com.example.model.CrosshairStyle.CROSS, defaults.crosshairStyle)
+        assertEquals(com.example.model.CrosshairColor.CYAN, defaults.crosshairColor)
+    }
+
+    @Test
+    fun `auto game space activates boost for any supported game when enabled`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val controller = com.example.engine.BoostController(context)
+
+        // With autoBoostAnyGame = false, non-Free Fire game does not auto-turn Boost ON
+        controller.onForegroundGameDetected(
+            packageName = "com.tencent.ig",
+            autoDetectFreeFire = true,
+            requestMaxRefreshRate = true,
+            autoBoostAnyGame = false
+        )
+        assertFalse(controller.state.value.isBoostActive)
+
+        // With autoBoostAnyGame = true (Game Space mode), PUBG Mobile auto-activates Boost!
+        controller.onForegroundGameDetected(
+            packageName = "com.tencent.ig",
+            autoDetectFreeFire = true,
+            requestMaxRefreshRate = true,
+            autoBoostAnyGame = true
+        )
+        assertTrue(controller.state.value.isBoostActive)
+        assertEquals("com.tencent.ig", controller.state.value.activeGamePackage)
+        assertFalse(controller.state.value.isFreeFireProfileActive)
+    }
+
+    @Test
+    fun `adaptive performance planner tunes low end and flagship devices differently`() {
+        val low = com.example.engine.AdaptivePerformancePlanner.buildPlan(
+            totalRamMb = 3072L,
+            cpuCores = 4,
+            maxRefreshRateHz = 60f
+        )
+        val mid = com.example.engine.AdaptivePerformancePlanner.buildPlan(
+            totalRamMb = 6000L,
+            cpuCores = 8,
+            maxRefreshRateHz = 90f
+        )
+        val high = com.example.engine.AdaptivePerformancePlanner.buildPlan(
+            totalRamMb = 8000L,
+            cpuCores = 8,
+            maxRefreshRateHz = 120f
+        )
+        val flagship = com.example.engine.AdaptivePerformancePlanner.buildPlan(
+            totalRamMb = 12000L,
+            cpuCores = 8,
+            maxRefreshRateHz = 144f
+        )
+
+        assertEquals(com.example.model.DeviceTier.LOW, low.tier)
+        assertTrue(low.lowOverheadMode)
+        assertTrue(low.watcherPollMs > flagship.watcherPollMs)
+
+        assertEquals(com.example.model.DeviceTier.MID, mid.tier)
+        assertEquals(com.example.model.DeviceTier.HIGH, high.tier)
+        assertEquals(com.example.model.DeviceTier.FLAGSHIP, flagship.tier)
+        assertTrue(flagship.targetFrameBudgetNs < low.targetFrameBudgetNs)
+    }
 }

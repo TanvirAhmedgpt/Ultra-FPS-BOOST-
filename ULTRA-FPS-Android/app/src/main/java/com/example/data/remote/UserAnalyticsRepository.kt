@@ -1,0 +1,198 @@
+package com.example.data.remote
+
+import android.content.Context
+import com.example.BuildConfig
+import com.example.R
+import com.example.model.DeviceProfile
+import com.example.model.DeviceTier
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
+
+class UserAnalyticsRepository(private val db: FirebaseFirestore) {
+
+    constructor(context: Context) : this(
+        FirebaseFirestore.getInstance(
+            context.applicationContext.getString(R.string.firestore_database_id)
+        )
+    )
+
+    private val auth = Firebase.auth
+
+    private fun requireUserId(): String {
+        return auth.currentUser?.uid
+            ?: throw IllegalStateException("Google Sign-In is required before accessing Firestore.")
+    }
+
+    fun isVerifiedOwner(user: FirebaseUser?): Boolean {
+        return user != null &&
+            user.isEmailVerified &&
+            user.email.equals(OWNER_EMAIL, ignoreCase = true)
+    }
+
+    /**
+     * Registers or updates the signed-in user's device telemetry heartbeat in `/app_users/{uid}`.
+     * Preserves immutable `createdAt`, `userId`, and existing `boostCount` on partial updates.
+     */
+    suspend fun recordPresence(
+        profile: DeviceProfile,
+        tier: DeviceTier,
+        lastGameName: String
+    ): Result<Unit> {
+        var docPath = "app_users/${auth.currentUser?.uid ?: "unauthenticated"}"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection(COLLECTION_APP_USERS).document(uid)
+            docPath = docRef.path
+
+            val safeModel = profile.model.trim().ifBlank { "Android Device" }.take(80)
+            val safeMfg = profile.manufacturer.trim().ifBlank { "Android" }.take(50)
+            val safeTier = tier.name
+            val safeRam = profile.totalRamMb.coerceIn(0L, 262_144L)
+            val safeHz = profile.maxSupportedRefreshRateHz.toInt().coerceIn(30, 360)
+            val safeVer = BuildConfig.VERSION_NAME.trim().ifBlank { "1.8.0" }.take(30)
+            val safeCode = BuildConfig.VERSION_CODE.coerceIn(1, 999_999)
+            val safeGame = lastGameName.trim().take(80)
+
+            val existing = docRef.get().await()
+            if (!existing.exists()) {
+                val createPayload = mapOf(
+                    "userId" to uid,
+                    "deviceModel" to safeModel,
+                    "manufacturer" to safeMfg,
+                    "deviceTier" to safeTier,
+                    "ramMb" to safeRam,
+                    "maxHz" to safeHz,
+                    "appVersion" to safeVer,
+                    "versionCode" to safeCode,
+                    "boostCount" to 0L,
+                    "lastGameName" to safeGame,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                    "lastActiveAt" to FieldValue.serverTimestamp()
+                )
+                docRef.set(createPayload).await()
+            } else {
+                val updatePayload = mapOf(
+                    "deviceModel" to safeModel,
+                    "manufacturer" to safeMfg,
+                    "deviceTier" to safeTier,
+                    "ramMb" to safeRam,
+                    "maxHz" to safeHz,
+                    "appVersion" to safeVer,
+                    "versionCode" to safeCode,
+                    "lastGameName" to safeGame,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                    "lastActiveAt" to FieldValue.serverTimestamp()
+                )
+                docRef.update(updatePayload).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Atomically increments `boostCount` via `FieldValue.increment(1)` when Boost is activated.
+     */
+    suspend fun recordBoostActivation(
+        profile: DeviceProfile,
+        tier: DeviceTier,
+        gameName: String
+    ): Result<Unit> {
+        var docPath = "app_users/${auth.currentUser?.uid ?: "unauthenticated"}"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection(COLLECTION_APP_USERS).document(uid)
+            docPath = docRef.path
+
+            val safeGame = gameName.trim().take(80)
+            val existing = docRef.get().await()
+            if (!existing.exists()) {
+                val createPayload = mapOf(
+                    "userId" to uid,
+                    "deviceModel" to profile.model.trim().ifBlank { "Android Device" }.take(80),
+                    "manufacturer" to profile.manufacturer.trim().ifBlank { "Android" }.take(50),
+                    "deviceTier" to tier.name,
+                    "ramMb" to profile.totalRamMb.coerceIn(0L, 262_144L),
+                    "maxHz" to profile.maxSupportedRefreshRateHz.toInt().coerceIn(30, 360),
+                    "appVersion" to BuildConfig.VERSION_NAME.trim().ifBlank { "1.8.0" }.take(30),
+                    "versionCode" to BuildConfig.VERSION_CODE.coerceIn(1, 999_999),
+                    "boostCount" to 1L,
+                    "lastGameName" to safeGame,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                    "lastActiveAt" to FieldValue.serverTimestamp()
+                )
+                docRef.set(createPayload).await()
+            } else {
+                docRef.update(
+                    mapOf(
+                        "boostCount" to FieldValue.increment(1L),
+                        "lastGameName" to safeGame,
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                        "lastActiveAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Real-time stream of all ULTRA FPS users — strictly permitted ONLY when verified Owner email is signed in.
+     */
+    fun observeAllUsersForOwner(): Flow<List<AppUserRecord>> = flow {
+        val current = auth.currentUser
+        if (!isVerifiedOwner(current)) {
+            throw SecurityException("Restricted to verified Owner account ($OWNER_EMAIL)")
+        }
+        val uid = current!!.uid
+        emitAll(
+            db.collection(COLLECTION_APP_USERS)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        AppUserRecord::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedByDescending { it.lastActiveEpochMs() }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, COLLECTION_APP_USERS)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    companion object {
+        const val COLLECTION_APP_USERS = "app_users"
+    }
+}

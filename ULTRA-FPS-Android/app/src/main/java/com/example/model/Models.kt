@@ -55,6 +55,43 @@ data class RefreshRateDiagnostic(
     val reasonBn: String
 )
 
+enum class DeviceTier(val labelEn: String, val labelBn: String) {
+    LOW("Low-End Lite", "লো-ডিভাইস লাইট"),
+    MID("Mid-Range Balanced", "মিড-রেঞ্জ ব্যালেন্সড"),
+    HIGH("High-End Pro", "হাই-এন্ড প্রো"),
+    FLAGSHIP("Flagship Max", "ফ্ল্যাগশিপ ম্যাক্স")
+}
+
+data class AdaptiveTuningPlan(
+    val tier: DeviceTier,
+    val watcherPollMs: Long,
+    val uiTelemetryPollMs: Long,
+    val lowOverheadMode: Boolean,
+    val targetFrameBudgetNs: Long,
+    val recommendedGraphicsEn: String,
+    val recommendedGraphicsBn: String,
+    val recommendedFpsEn: String,
+    val recommendedFpsBn: String,
+    val recommendedSensitivity: String,
+    val recommendedFireButton: String,
+    val strategyNoteEn: String,
+    val strategyNoteBn: String
+)
+
+enum class CrosshairStyle(val label: String) {
+    DOT("Dot"),
+    CROSS("Cross"),
+    RING("Ring"),
+    PRECISION("T-Aim")
+}
+
+enum class CrosshairColor(val label: String, val argb: Long) {
+    CYAN("Cyan", 0xFF00E5FF),
+    EMERALD("Green", 0xFF00E676),
+    RED("Red", 0xFFFF3D5A),
+    AMBER("Gold", 0xFFFFC107)
+}
+
 data class BoostSessionState(
     val isBoostActive: Boolean = false,
     val activeGamePackage: String? = null,
@@ -65,6 +102,8 @@ data class BoostSessionState(
     val panelMode: FloatingPanelMode = FloatingPanelMode.HIDDEN,
     val startedAtMs: Long = 0L,
     val requestedMaxRefreshRate: Boolean = false,
+    val systemRefreshApplied: Boolean = false,
+    val autoDndApplied: Boolean = false,
     val sustainedPerformanceRequested: Boolean = false,
     val performanceHintActive: Boolean = false,
     val statusMessageEn: String = "Boost OFF • Settings safe",
@@ -149,6 +188,7 @@ enum class PermissionKey {
     NOTIFICATIONS,
     BATTERY_OPTIMIZATION,
     DND_ACCESS,
+    WRITE_SETTINGS,
     INSTALL_PACKAGES
 }
 

@@ -387,6 +387,7 @@ fun RefreshRateDiagnosticCard(
     diag: RefreshRateDiagnostic,
     modifier: Modifier = Modifier
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val accent = when {
         diag.isPowerSaveMode || diag.isThermalThrottled -> AmberWarm
         diag.isHighRefreshActive -> EmeraldSafe
@@ -437,6 +438,41 @@ fun RefreshRateDiagnosticCard(
                 style = MaterialTheme.typography.labelSmall,
                 color = ElectricCyan.copy(alpha = 0.85f)
             )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = { com.example.engine.PermissionHelper.openDisplaySettings(context) },
+                border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.65f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = ElectricCyan),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("open_display_hz_settings_button")
+            ) {
+                Text(
+                    text = localizedText(languageMode, "Display Hz", "ডিসপ্লে Hz"),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1
+                )
+            }
+            OutlinedButton(
+                onClick = { com.example.engine.PermissionHelper.openBatterySaverSettings(context) },
+                border = BorderStroke(1.dp, (if (diag.isPowerSaveMode) AmberWarm else PlasmaPurple).copy(alpha = 0.7f)),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = if (diag.isPowerSaveMode) AmberWarm else PlasmaPurple
+                ),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("open_battery_saver_settings_button")
+            ) {
+                Text(
+                    text = localizedText(languageMode, "Battery Saver", "ব্যাটারি সেভার"),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1
+                )
+            }
         }
     }
 }

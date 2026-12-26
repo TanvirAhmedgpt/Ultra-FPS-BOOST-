@@ -13,6 +13,7 @@ class AppContainer(application: Application) {
     val telemetryMonitor: DeviceTelemetryMonitor = DeviceTelemetryMonitor(application)
     val soundEffects: SoundEffectsManager = SoundEffectsManager()
     val boostController: BoostController = BoostController(application)
+    val sensiManager: com.example.engine.ShizukuSensiManager = com.example.engine.ShizukuSensiManager(application)
 }
 
 class UltraFpsApp : Application() {
@@ -22,5 +23,6 @@ class UltraFpsApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        container.sensiManager.startObserving()
     }
 }

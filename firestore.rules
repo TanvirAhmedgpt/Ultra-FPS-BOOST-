@@ -1,0 +1,118 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Verified owner email check (requires email_verified == true to prevent spoofing)
+    function isVerifiedOwner() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == 'mimibd01862414612@gmail.com';
+    }
+
+    function isAdmin() {
+      return isVerifiedOwner() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+    function isValidAppUser(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.deviceModel is string && data.deviceModel.size() >= 1 && data.deviceModel.size() <= 80 &&
+             data.manufacturer is string && data.manufacturer.size() >= 1 && data.manufacturer.size() <= 50 &&
+             data.deviceTier is string && data.deviceTier in ['LOW', 'MID', 'HIGH', 'FLAGSHIP'] &&
+             data.ramMb is int && data.ramMb >= 0 && data.ramMb <= 262144 &&
+             data.maxHz is int && data.maxHz >= 30 && data.maxHz <= 360 &&
+             data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 30 &&
+             data.versionCode is int && data.versionCode >= 1 && data.versionCode <= 999999 &&
+             data.boostCount is int && data.boostCount >= 0 && data.boostCount <= 100000000 &&
+             data.lastGameName is string && data.lastGameName.size() <= 80;
+    }
+
+    // --- COLLECTION RULES ---
+
+    // Per-user device & boost activity records (PII-free)
+    match /app_users/{userId} {
+      // Single-doc get: only the user themselves or the verified owner/admin
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+
+      // Collection list: strictly verified owner only (no DB lookup inside list; customers CANNOT list)
+      allow list: if isVerifiedOwner();
+
+      // Create: strict schema + keyset + auth ownership + bounded timestamps
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'deviceModel', 'manufacturer', 'deviceTier',
+                         'ramMb', 'maxHz', 'appVersion', 'versionCode',
+                         'boostCount', 'lastGameName', 'createdAt', 'updatedAt', 'lastActiveAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'deviceModel', 'manufacturer', 'deviceTier',
+                         'ramMb', 'maxHz', 'appVersion', 'versionCode',
+                         'boostCount', 'lastGameName', 'createdAt', 'updatedAt', 'lastActiveAt'
+                       ]) &&
+                       isValidAppUser(incoming()) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().lastActiveAt is timestamp &&
+                       incoming().lastActiveAt <= request.time;
+
+      // Update: validation wraps entire block + immutable userId/createdAt + allowlisted mutable fields
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidAppUser(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().lastActiveAt is timestamp &&
+                       incoming().lastActiveAt <= request.time &&
+                       (
+                         isAdmin() ||
+                         (
+                           request.auth.uid == userId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'deviceModel', 'manufacturer', 'deviceTier', 'ramMb',
+                             'maxHz', 'appVersion', 'versionCode', 'boostCount',
+                             'lastGameName', 'updatedAt', 'lastActiveAt'
+                           ])
+                         )
+                       );
+
+      // Delete: owner of record or verified owner/admin
+      allow delete: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+    }
+
+    // Server-managed admin marker collection (no client writes)
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+  }
+}

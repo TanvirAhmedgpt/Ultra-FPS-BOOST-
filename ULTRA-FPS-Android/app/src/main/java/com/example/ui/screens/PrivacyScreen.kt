@@ -47,8 +47,8 @@ fun PrivacyScreen(
         ) {
             item {
                 PolicySection(
-                    title = "1. No Unnecessary Personal Data • ব্যক্তিগত তথ্য সংগ্রহ নেই",
-                    body = "ULTRA FPS Phase 1 runs entirely locally on your device. We do not collect contacts, photos, messages, microphone audio, location, or personal identity data."
+                    title = "1. Account & Non-PII Telemetry • অ্যাকাউন্ট ও প্রাইভেসি",
+                    body = "ULTRA FPS uses Google Sign-In solely to authenticate your app session and sync non-personal hardware/usage stats (device model, RAM, max refresh rate, app version, and boost count) to Google Cloud Firestore so the developer can improve device compatibility. We never collect or sell contacts, photos, messages, microphone audio, location, or files, and other users can never view your device record."
                 )
             }
             item {

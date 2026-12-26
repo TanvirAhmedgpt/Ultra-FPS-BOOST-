@@ -72,10 +72,21 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VoidBlack
 import java.util.Locale
 
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import com.example.data.remote.AnalyticsUiState
+import com.example.data.remote.OWNER_EMAIL
+import com.example.data.remote.OwnerAnalyticsSummary
+import com.example.model.DeviceTier
+
 @Composable
 fun AdminDashboardScreen(
     languageMode: LanguageMode,
     state: AdminDashboardState,
+    isVerifiedOwnerEmail: Boolean,
+    signedInEmail: String,
+    analyticsState: AnalyticsUiState<OwnerAnalyticsSummary>,
+    onSignOut: () -> Unit,
     onRefreshStatus: () -> Unit,
     onVerifyOwnerToken: (String) -> Unit,
     onLockOwnerSession: () -> Unit,
@@ -100,8 +111,8 @@ fun AdminDashboardScreen(
             .padding(contentPadding)
     ) {
         ScreenTopBar(
-            title = localizedText(languageMode, "Owner Release Hub", "ওনার রিলিজ ড্যাশবোর্ড"),
-            subtitle = "GitHub Releases • @${ReleaseConfig.GITHUB_OWNER}",
+            title = localizedText(languageMode, "Owner Analytics & Hub", "ওনার অ্যানালিটিক্স ও হাব"),
+            subtitle = "Owner Cloud • @${ReleaseConfig.GITHUB_OWNER}",
             onBack = onBack,
             trailing = {
                 IconButton(
@@ -123,6 +134,192 @@ fun AdminDashboardScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // LIVE OWNER USER DATABASE (Strictly readable ONLY by verified owner email)
+            item {
+                if (!isVerifiedOwnerEmail) {
+                    HudPanel(borderColor = CrimsonAlert.copy(alpha = 0.7f), accentGlow = CrimsonAlert) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Rounded.Lock, contentDescription = null, tint = CrimsonAlert)
+                            Text(
+                                text = localizedText(
+                                    languageMode,
+                                    "Owner Database Locked",
+                                    "ওনার ডাটাবেস লক করা আছে"
+                                ),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TextPrimary
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = localizedText(
+                                languageMode,
+                                "Live user counts & active device stats are restricted strictly to owner Google account ($OWNER_EMAIL). Signed in as: ${signedInEmail.ifBlank { "Unknown" }}",
+                                "মোট ইউজার ও অ্যাক্টিভ ডিভাইস ডাটা শুধুমাত্র ওনার গুগল অ্যাকাউন্টের ($OWNER_EMAIL) জন্য। বর্তমান অ্যাকাউন্ট: ${signedInEmail.ifBlank { "Unknown" }}"
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = onSignOut,
+                            border = BorderStroke(1.dp, ElectricCyan),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = ElectricCyan),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Switch Google Account")
+                        }
+                    }
+                } else {
+                    HudPanel(borderColor = EmeraldSafe.copy(alpha = 0.75f), accentGlow = EmeraldSafe) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Rounded.Group, contentDescription = null, tint = EmeraldSafe)
+                                Text(
+                                    text = localizedText(
+                                        languageMode,
+                                        "Live User Database",
+                                        "লাইভ ইউজার ডাটাবেস"
+                                    ),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = TextPrimary
+                                )
+                            }
+                            StatusPill(text = "VERIFIED OWNER", color = EmeraldSafe)
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Account: $signedInEmail",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        when (analyticsState) {
+                            is AnalyticsUiState.Loading -> {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        color = ElectricCyan,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "Syncing live users from Firestore...",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary
+                                    )
+                                }
+                            }
+                            is AnalyticsUiState.Error -> {
+                                Text(
+                                    text = analyticsState.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CrimsonAlert
+                                )
+                            }
+                            is AnalyticsUiState.Success -> {
+                                val summary = analyticsState.data
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    StatMini("Total Users", "${summary.totalUsers}")
+                                    StatMini("Online (15m)", "${summary.activeNowUsers}")
+                                    StatMini("Today (24h)", "${summary.activeTodayUsers}")
+                                    StatMini("Total Boosts", "${summary.totalBoosts}")
+                                }
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    text = "DEVICE TIER BREAKDOWN",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ElectricCyan
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    DeviceTier.entries.forEach { tier ->
+                                        StatMini(tier.name, "${summary.tierCounts[tier] ?: 0}")
+                                    }
+                                }
+
+                                if (summary.recentUsers.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Text(
+                                        text = "RECENT ACTIVE DEVICES (${summary.recentUsers.size})",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    summary.recentUsers.take(15).forEach { rec ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 4.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.PhoneAndroid,
+                                                    contentDescription = null,
+                                                    tint = ElectricCyan,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Column {
+                                                    Text(
+                                                        text = "${rec.manufacturer} ${rec.deviceModel}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = TextPrimary,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                    Text(
+                                                        text = "${rec.deviceTier} • ${rec.ramMb / 1024}GB • ${rec.maxHz}Hz • v${rec.appVersion} • ${rec.lastGameName.ifBlank { "ULTRA FPS" }}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = TextSecondary
+                                                    )
+                                                }
+                                            }
+                                            Column(horizontalAlignment = Alignment.End) {
+                                                Text(
+                                                    text = "${rec.boostCount} boosts",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = EmeraldSafe,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = formatRelativeTime(rec.lastActiveEpochMs()),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = TextSecondary
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Live Server & Version Summary
             item {
                 val serverColor = when (state.serverReachable) {
@@ -415,3 +612,15 @@ private fun StatMini(label: String, value: String) {
         )
     }
 }
+
+private fun formatRelativeTime(epochMs: Long): String {
+    if (epochMs <= 0L) return "just now"
+    val diffSec = ((System.currentTimeMillis() - epochMs).coerceAtLeast(0L)) / 1000L
+    return when {
+        diffSec < 60L -> "just now"
+        diffSec < 3600L -> "${diffSec / 60L}m ago"
+        diffSec < 86400L -> "${diffSec / 3600L}h ago"
+        else -> "${diffSec / 86400L}d ago"
+    }
+}
+

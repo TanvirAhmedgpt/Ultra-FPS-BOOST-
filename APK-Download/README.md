@@ -1,29 +1,15 @@
-# ULTRA FPS v1.2.0 — Installable APK & Ready Manifest
+# ULTRA FPS — APK Download (v1.9.0)
 
-- **APK File:** `ULTRA-FPS-v1.2.0-debug.apk`
-- **Package ID:** `com.aistudio.ultrafps.tnaqvx`
-- **Version:** `1.2.0` (`versionCode = 3`)
-- **Mandatory Update Manifest:** `update-manifest.json` (ready to upload with tag `v1.2.0` on GitHub Releases!)
-- **Checksum:** See `SHA256.txt`
+- **File:** `ULTRA-FPS-v1.9.0-debug.apk`
+- **Package:** `com.aistudio.ultrafps.tnaqvx`
+- **Version:** `1.9.0` (`versionCode: 10`)
+- **SHA-256:** `86037cea5123c369a48b177870b72e55183d4b66783b702294b38112e5f`
 
-## Why Updates Were Not Showing Before
-Your GitHub link (`https://github.com/TanvirAhmedgpt/Ultra-FPS-BOOST-`) IS **100% correct and public** (`HTTP 200`).
-However, **no GitHub Release has been published yet** (`releases: []`), so `update-manifest.json` returned `HTTP 404`.
-
-## How to Publish an Update (2 Easy Ways)
-
-### Method A — Fastest Manual Release Test (Right Now!)
-1. Go to `https://github.com/TanvirAhmedgpt/Ultra-FPS-BOOST-/releases/new`
-2. Tag version: `v1.2.0`
-3. Upload **both files** from this folder (`APK-Download/`):
-   - `ULTRA-FPS-v1.2.0-debug.apk`
+## Upload Checklist (GitHub Releases)
+1. Go to https://github.com/TanvirAhmedgpt/Ultra-FPS-BOOST-/releases/new
+2. Tag: `v1.9.0` (must match `apkUrl` inside `update-manifest.json`).
+3. Scroll to the **bottom** box: **"Attach binaries by dropping them here or selecting them"**.
+4. Upload BOTH files from this folder (make sure no duplicate `update-manifest.1.json` exists!):
+   - `ULTRA-FPS-v1.9.0-debug.apk`
    - `update-manifest.json`
-4. Click **Publish release**.
-5. Any older app (`v1.0` or `v1.1.0`) opened afterwards will immediately lock with **"PLEASE UPDATE! • আপডেট করুন প্লিজ!"** and block use until updated!
-
-### Method B — Automated Signed Release (Recommended for Production)
-1. Sync this project to GitHub (`main`).
-2. Add Secrets at `Settings → Secrets and variables → Actions`:
-   - `ANDROID_KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`
-3. Bump `versionCode`/`versionName` in `app/build.gradle.kts`, then push to the `release` branch (or tag `v1.3.0`).
-4. GitHub Actions builds, verifies signature, computes SHA-256, sets `mandatory: true` & `minSupportedVersion`, and publishes automatically.
+5. Click **Publish release**.

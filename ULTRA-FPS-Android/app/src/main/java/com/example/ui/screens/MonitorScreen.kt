@@ -72,6 +72,7 @@ fun MonitorScreen(
     compatibilityMatrix: List<com.example.model.CompatibilityItem>,
     onProbePing: () -> Unit,
     onClearHistory: () -> Unit,
+    onOpenDeveloper: () -> Unit = {},
     contentPadding: PaddingValues
 ) {
     val thermalColor = when (telemetry.thermalLevel) {
@@ -396,6 +397,14 @@ fun MonitorScreen(
                         )
                     }
                 }
+            }
+
+            item {
+                com.example.ui.components.DeveloperCompactTouchStrip(
+                    languageMode = languageMode,
+                    sourceTag = "Monitor",
+                    onOpenProfile = onOpenDeveloper
+                )
             }
         }
     }

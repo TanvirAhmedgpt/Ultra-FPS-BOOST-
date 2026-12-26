@@ -78,7 +78,12 @@ private val primaryTabs = listOf(
 )
 
 @Composable
-fun UltraFpsAppShell(viewModel: MainViewModel) {
+fun UltraFpsAppShell(
+    viewModel: MainViewModel,
+    ownerAnalyticsViewModel: com.example.ui.auth.OwnerAnalyticsViewModel,
+    signedInEmail: String,
+    onSignOut: () -> Unit
+) {
     val context = LocalContext.current
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -86,8 +91,10 @@ fun UltraFpsAppShell(viewModel: MainViewModel) {
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val profile by viewModel.deviceProfile.collectAsStateWithLifecycle()
+    val adaptivePlan by viewModel.adaptivePlan.collectAsStateWithLifecycle()
     val telemetry by viewModel.telemetry.collectAsStateWithLifecycle()
     val boostState by viewModel.boostState.collectAsStateWithLifecycle()
+    val sensiState by viewModel.sensiState.collectAsStateWithLifecycle()
     val refreshDiagnostic by viewModel.refreshDiagnostic.collectAsStateWithLifecycle()
     val fpsHistory by viewModel.fpsHistory.collectAsStateWithLifecycle()
     val ramHistory by viewModel.ramHistory.collectAsStateWithLifecycle()
@@ -190,10 +197,15 @@ fun UltraFpsAppShell(viewModel: MainViewModel) {
                         UltraFpsNavHost(
                             navController = navController,
                             viewModel = viewModel,
+                            ownerAnalyticsViewModel = ownerAnalyticsViewModel,
+                            signedInEmail = signedInEmail,
+                            onSignOut = onSignOut,
                             settings = settings,
                             profile = profile,
+                            adaptivePlan = adaptivePlan,
                             telemetry = telemetry,
                             boostState = boostState,
+                            sensiState = sensiState,
                             refreshDiagnostic = refreshDiagnostic,
                             fpsHistory = fpsHistory,
                             ramHistory = ramHistory,
@@ -252,10 +264,15 @@ fun UltraFpsAppShell(viewModel: MainViewModel) {
                     UltraFpsNavHost(
                         navController = navController,
                         viewModel = viewModel,
+                        ownerAnalyticsViewModel = ownerAnalyticsViewModel,
+                        signedInEmail = signedInEmail,
+                        onSignOut = onSignOut,
                         settings = settings,
                         profile = profile,
+                        adaptivePlan = adaptivePlan,
                         telemetry = telemetry,
                         boostState = boostState,
+                        sensiState = sensiState,
                         refreshDiagnostic = refreshDiagnostic,
                         fpsHistory = fpsHistory,
                         ramHistory = ramHistory,
@@ -299,10 +316,15 @@ fun UltraFpsAppShell(viewModel: MainViewModel) {
 private fun UltraFpsNavHost(
     navController: androidx.navigation.NavHostController,
     viewModel: MainViewModel,
+    ownerAnalyticsViewModel: com.example.ui.auth.OwnerAnalyticsViewModel,
+    signedInEmail: String,
+    onSignOut: () -> Unit,
     settings: com.example.data.preferences.UserSettings,
     profile: com.example.model.DeviceProfile,
+    adaptivePlan: com.example.model.AdaptiveTuningPlan,
     telemetry: com.example.model.LiveTelemetry,
     boostState: com.example.model.BoostSessionState,
+    sensiState: com.example.model.SensiRuntimeState,
     refreshDiagnostic: com.example.model.RefreshRateDiagnostic,
     fpsHistory: List<Float>,
     ramHistory: List<Float>,
@@ -372,14 +394,26 @@ private fun UltraFpsNavHost(
         composable(AppRoutes.BOOST) {
             BoostScreen(
                 languageMode = mode,
+                deviceProfile = profile,
+                adaptivePlan = adaptivePlan,
                 boostState = boostState,
                 refreshDiagnostic = refreshDiagnostic,
                 isBoosting = isBoosting,
                 isBoosted = isBoosted,
                 steps = boostSteps,
                 latestReport = latestReport,
+                settings = settings,
+                sensiState = sensiState,
                 onToggleBoost = { viewModel.toggleBoost(context) },
                 onRunBoost = { viewModel.runUltraBoost() },
+                onSelectSensiPreset = { viewModel.selectSensiPreset(it, applyNow = boostState.isBoostActive) },
+                onChangeSensiBoostPct = { viewModel.setCustomSensiBoostPct(it) },
+                onToggleAutoApplySensi = { viewModel.setAutoApplySensiOnGame(it) },
+                onApplySensiNow = { viewModel.applyCurrentSensiNow() },
+                onResetSensiDpi = { viewModel.emergencyResetSystemDpi() },
+                onConnectShizuku = { viewModel.requestOrConnectShizuku() },
+                onOpenSetupGuide = { onNavigate(AppRoutes.GUIDE) },
+                onOpenDeveloper = { onNavigate(AppRoutes.DEVELOPER) },
                 onBack = { navController.popBackStack() },
                 contentPadding = contentPadding
             )
@@ -392,6 +426,7 @@ private fun UltraFpsNavHost(
                 isScanning = isScanningGames,
                 onRescan = { viewModel.scanGames() },
                 onLaunchGame = { game -> viewModel.launchGame(context, game) },
+                onOpenDeveloper = { onNavigate(AppRoutes.DEVELOPER) },
                 contentPadding = contentPadding
             )
         }
@@ -410,6 +445,7 @@ private fun UltraFpsNavHost(
                 compatibilityMatrix = compatibilityMatrix,
                 onProbePing = { viewModel.probeNetworkPing() },
                 onClearHistory = { viewModel.clearBoostHistory() },
+                onOpenDeveloper = { onNavigate(AppRoutes.DEVELOPER) },
                 contentPadding = contentPadding
             )
         }
@@ -420,6 +456,7 @@ private fun UltraFpsNavHost(
                 settings = settings,
                 telemetry = telemetry,
                 boostState = boostState,
+                sensiState = sensiState,
                 assistantRunning = assistantRunning,
                 assistantMinimized = assistantMinimized,
                 onToggleBoost = { viewModel.toggleBoost(context) },
@@ -432,7 +469,22 @@ private fun UltraFpsNavHost(
                 onToggleAutoStart = { viewModel.setAutoStartAssistant(it) },
                 onToggleAutoFreeFire = { viewModel.setAutoDetectFreeFire(it) },
                 onToggleMaxRefresh = { viewModel.setRequestMaxRefreshRate(it) },
+                onToggleAutoDnd = { viewModel.setAutoDndOnBoost(it) },
+                onSelectSensiPreset = { viewModel.selectSensiPreset(it, applyNow = boostState.isBoostActive) },
+                onChangeSensiBoostPct = { viewModel.setCustomSensiBoostPct(it) },
+                onToggleAutoApplySensi = { viewModel.setAutoApplySensiOnGame(it) },
+                onApplySensiNow = { viewModel.applyCurrentSensiNow() },
+                onResetSensiDpi = { viewModel.emergencyResetSystemDpi() },
+                onConnectShizuku = { viewModel.requestOrConnectShizuku() },
+                onToggleCrosshair = { viewModel.setCrosshairEnabled(it) },
+                onSelectCrosshairStyle = { viewModel.setCrosshairStyle(it) },
+                onSelectCrosshairColor = { viewModel.setCrosshairColor(it) },
+                onChangeCrosshairScale = { viewModel.setCrosshairScale(it) },
+                onChangeCrosshairAlpha = { viewModel.setCrosshairAlpha(it) },
+                onChangeCrosshairOffsetY = { viewModel.setCrosshairOffsetYDp(it) },
                 onOpenPermissions = { onNavigate(AppRoutes.PERMISSIONS) },
+                onOpenSetupGuide = { onNavigate(AppRoutes.GUIDE) },
+                onOpenDeveloper = { onNavigate(AppRoutes.DEVELOPER) },
                 onBack = { navController.popBackStack() },
                 contentPadding = contentPadding
             )
@@ -444,6 +496,7 @@ private fun UltraFpsNavHost(
                 permissions = permissions,
                 onRefresh = { viewModel.refreshPermissions(context) },
                 onOpenSettings = { key -> viewModel.openPermission(context, key) },
+                onOpenGuide = { onNavigate(AppRoutes.GUIDE) },
                 onContinueToDashboard = {
                     viewModel.markOnboardingDone()
                     navController.navigate(AppRoutes.DASHBOARD) {
@@ -455,6 +508,25 @@ private fun UltraFpsNavHost(
                 } else {
                     null
                 },
+                contentPadding = contentPadding
+            )
+        }
+
+        composable(AppRoutes.GUIDE) {
+            com.example.ui.screens.SetupGuideScreen(
+                languageMode = mode,
+                sensiState = sensiState,
+                onRefreshAll = {
+                    viewModel.refreshPermissions(context)
+                    viewModel.refreshShizukuStatus()
+                },
+                onConnectOrAllowShizuku = { viewModel.requestOrConnectShizuku() },
+                onOpenShizukuPlayStore = { viewModel.openShizukuPlayStore() },
+                onOpenShizukuGitHub = { viewModel.openShizukuGitHub() },
+                onOpenPermission = { key -> viewModel.openPermission(context, key) },
+                onTestSensi = { viewModel.applyCurrentSensiNow() },
+                onResetDpi = { viewModel.emergencyResetSystemDpi() },
+                onBack = { navController.popBackStack() },
                 contentPadding = contentPadding
             )
         }
@@ -473,9 +545,14 @@ private fun UltraFpsNavHost(
         }
 
         composable(AppRoutes.ADMIN) {
+            val analyticsState by ownerAnalyticsViewModel.ownerAnalyticsState.collectAsStateWithLifecycle()
             com.example.ui.screens.AdminDashboardScreen(
                 languageMode = mode,
                 state = adminState,
+                isVerifiedOwnerEmail = ownerAnalyticsViewModel.isVerifiedOwner,
+                signedInEmail = signedInEmail,
+                analyticsState = analyticsState,
+                onSignOut = onSignOut,
                 onRefreshStatus = { viewModel.refreshAdminStatus() },
                 onVerifyOwnerToken = { token -> viewModel.verifyOwnerToken(token) },
                 onLockOwnerSession = { viewModel.lockOwnerSession() },
@@ -488,6 +565,7 @@ private fun UltraFpsNavHost(
         composable(AppRoutes.DEVELOPER) {
             DeveloperScreen(
                 languageMode = mode,
+                onOpenOwnerConsole = { onNavigate(AppRoutes.ADMIN) },
                 onBack = { navController.popBackStack() },
                 contentPadding = contentPadding
             )
@@ -496,6 +574,9 @@ private fun UltraFpsNavHost(
         composable(AppRoutes.SETTINGS) {
             SettingsScreen(
                 settings = settings,
+                signedInEmail = signedInEmail,
+                isVerifiedOwner = ownerAnalyticsViewModel.isVerifiedOwner,
+                onSignOut = onSignOut,
                 onSetLanguage = { viewModel.setLanguageMode(it) },
                 onSetUiSounds = { viewModel.setUiSounds(it) },
                 onSetBgMusic = { viewModel.setBgMusic(it) },

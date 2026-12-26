@@ -1,0 +1,110 @@
+{
+  "entities": {
+    "AppUser": {
+      "title": "AppUser",
+      "description": "Device and usage telemetry record for an authenticated ULTRA FPS user (PII-free; strictly readable in aggregate only by verified owner).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the signed-in user (must match document ID)."
+        },
+        "deviceModel": {
+          "type": "string",
+          "description": "Device Build.MODEL string."
+        },
+        "manufacturer": {
+          "type": "string",
+          "description": "Device Build.MANUFACTURER string."
+        },
+        "deviceTier": {
+          "type": "string",
+          "enum": ["LOW", "MID", "HIGH", "FLAGSHIP"],
+          "description": "Classified device hardware tier."
+        },
+        "ramMb": {
+          "type": "integer",
+          "description": "Total physical RAM in megabytes."
+        },
+        "maxHz": {
+          "type": "integer",
+          "description": "Maximum supported display refresh rate in Hz."
+        },
+        "appVersion": {
+          "type": "string",
+          "description": "Installed ULTRA FPS versionName."
+        },
+        "versionCode": {
+          "type": "integer",
+          "description": "Installed ULTRA FPS versionCode."
+        },
+        "boostCount": {
+          "type": "integer",
+          "description": "Cumulative number of Boost activations recorded for this user."
+        },
+        "lastGameName": {
+          "type": "string",
+          "description": "Most recent prioritized game profile detected (e.g. Free Fire)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of initial registration (FieldValue.serverTimestamp(), immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest document update (FieldValue.serverTimestamp())."
+        },
+        "lastActiveAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest active heartbeat (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "deviceModel",
+        "manufacturer",
+        "deviceTier",
+        "ramMb",
+        "maxHz",
+        "appVersion",
+        "versionCode",
+        "boostCount",
+        "lastGameName",
+        "createdAt",
+        "updatedAt",
+        "lastActiveAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Server-provisioned owner/admin marker document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["owner"],
+          "description": "Administrative role identifier."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin entry was created."
+        }
+      },
+      "required": ["role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/app_users/{userId}": {
+      "schema": { "$ref": "#/entities/AppUser" },
+      "description": "Per-user device profile & active usage telemetry. Users can only create/update/read their own document; only verified owner can list all users."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Read-only admin registry managed strictly out-of-band in Firebase Console."
+    }
+  }
+}

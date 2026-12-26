@@ -51,9 +51,20 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VoidBlack
 
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import com.example.ui.components.StatusPill
+import com.example.ui.theme.CrimsonAlert
+import com.example.ui.theme.EmeraldSafe
+
 @Composable
 fun SettingsScreen(
     settings: UserSettings,
+    signedInEmail: String,
+    isVerifiedOwner: Boolean,
+    onSignOut: () -> Unit,
     onSetLanguage: (LanguageMode) -> Unit,
     onSetUiSounds: (Boolean) -> Unit,
     onSetBgMusic: (Boolean) -> Unit,
@@ -172,8 +183,8 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(10.dp))
                     SettingsSwitchRow(
                         icon = Icons.Rounded.Security,
-                        title = localizedText(mode, "Auto-Start Assistant", "অটো ফ্লোটিং অ্যাসিস্ট্যান্ট"),
-                        subtitle = localizedText(mode, "Starts overlay HUD when launching a detected game", "গেম চালু করলে অটো ওভারলে অন হবে"),
+                        title = localizedText(mode, "Auto Game Space Mode", "অটো গেম স্পেস মোড"),
+                        subtitle = localizedText(mode, "Auto Boost + side bar whenever you open any game directly (even without opening ULTRA FPS)", "অ্যাপ না খুলেই যেকোনো গেমে ঢুকলে অটো বুস্ট ও সাইড বার আসে (চাইলে অফ করতে পারবেন)"),
                         checked = settings.autoStartAssistant,
                         onCheckedChange = onSetAutoAssistant,
                         testTag = "toggle_auto_assistant"
@@ -208,7 +219,54 @@ fun SettingsScreen(
                 }
             }
 
-            // Quick navigation links
+            // Google Account Session
+            item {
+                HudPanel(borderColor = if (isVerifiedOwner) EmeraldSafe.copy(alpha = 0.7f) else HudBorder) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.AccountCircle, contentDescription = null, tint = ElectricCyan)
+                            Column {
+                                Text(
+                                    text = localizedText(mode, "GOOGLE ACCOUNT", "গুগল অ্যাকাউন্ট"),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = ElectricCyan
+                                )
+                                Text(
+                                    text = signedInEmail.ifBlank { "Signed in" },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextPrimary
+                                )
+                            }
+                        }
+                        if (isVerifiedOwner) {
+                            StatusPill(text = "OWNER", color = EmeraldSafe)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = onSignOut,
+                        border = BorderStroke(1.dp, CrimsonAlert.copy(alpha = 0.7f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonAlert),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_sign_out_button")
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(localizedText(mode, "Sign Out / Switch Account", "সাইন আউট / অ্যাকাউন্ট পরিবর্তন"))
+                    }
+                }
+            }
+
+            // Quick navigation links (Owner Hub intentionally hidden from standard UI)
             item {
                 HudPanel(borderColor = HudBorder) {
                     SettingsNavRow(Icons.Rounded.Security, localizedText(mode, "Restore Floating Gaming HUD", "ফ্লোটিং HUD ফিরিয়ে আনুন")) {
@@ -220,9 +278,6 @@ fun SettingsScreen(
                     SettingsNavRow(Icons.Rounded.SystemUpdate, localizedText(mode, "Update Center (GitHub Releases)", "আপডেট সেন্টার")) {
                         onNavigate(AppRoutes.UPDATES)
                     }
-                    SettingsNavRow(Icons.Rounded.DeveloperMode, localizedText(mode, "Owner Release Hub", "ওনার রিলিজ ড্যাশবোর্ড")) {
-                        onNavigate(AppRoutes.ADMIN)
-                    }
                     SettingsNavRow(Icons.Rounded.Policy, localizedText(mode, "Privacy Policy", "প্রাইভেসি পলিসি")) {
                         onNavigate(AppRoutes.PRIVACY)
                     }
@@ -233,6 +288,14 @@ fun SettingsScreen(
             }
 
             item {
+                com.example.ui.components.DeveloperSpotlightCard(
+                    languageMode = mode,
+                    sourceTag = "Settings",
+                    onOpenProfile = { onNavigate(AppRoutes.DEVELOPER) }
+                )
+            }
+
+            item {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -240,7 +303,7 @@ fun SettingsScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "${DeveloperIdentity.APP_NAME} • By ${DeveloperIdentity.NAME}",
+                        text = "${DeveloperIdentity.APP_NAME} • Crafted by ${DeveloperIdentity.NAME}",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )

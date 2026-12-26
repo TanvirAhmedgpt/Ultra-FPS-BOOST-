@@ -55,6 +55,43 @@ data class RefreshRateDiagnostic(
     val reasonBn: String
 )
 
+enum class DeviceTier(val labelEn: String, val labelBn: String) {
+    LOW("Low-End Lite", "লো-ডিভাইস লাইট"),
+    MID("Mid-Range Balanced", "মিড-রেঞ্জ ব্যালেন্সড"),
+    HIGH("High-End Pro", "হাই-এন্ড প্রো"),
+    FLAGSHIP("Flagship Max", "ফ্ল্যাগশিপ ম্যাক্স")
+}
+
+data class AdaptiveTuningPlan(
+    val tier: DeviceTier,
+    val watcherPollMs: Long,
+    val uiTelemetryPollMs: Long,
+    val lowOverheadMode: Boolean,
+    val targetFrameBudgetNs: Long,
+    val recommendedGraphicsEn: String,
+    val recommendedGraphicsBn: String,
+    val recommendedFpsEn: String,
+    val recommendedFpsBn: String,
+    val recommendedSensitivity: String,
+    val recommendedFireButton: String,
+    val strategyNoteEn: String,
+    val strategyNoteBn: String
+)
+
+enum class CrosshairStyle(val label: String) {
+    DOT("Dot"),
+    CROSS("Cross"),
+    RING("Ring"),
+    PRECISION("T-Aim")
+}
+
+enum class CrosshairColor(val label: String, val argb: Long) {
+    CYAN("Cyan", 0xFF00E5FF),
+    EMERALD("Green", 0xFF00E676),
+    RED("Red", 0xFFFF3D5A),
+    AMBER("Gold", 0xFFFFC107)
+}
+
 data class BoostSessionState(
     val isBoostActive: Boolean = false,
     val activeGamePackage: String? = null,
@@ -65,6 +102,8 @@ data class BoostSessionState(
     val panelMode: FloatingPanelMode = FloatingPanelMode.HIDDEN,
     val startedAtMs: Long = 0L,
     val requestedMaxRefreshRate: Boolean = false,
+    val systemRefreshApplied: Boolean = false,
+    val autoDndApplied: Boolean = false,
     val sustainedPerformanceRequested: Boolean = false,
     val performanceHintActive: Boolean = false,
     val statusMessageEn: String = "Boost OFF • Settings safe",
@@ -143,12 +182,54 @@ data class DetectedGame(
     val lastLaunchedMs: Long = 0L
 )
 
+enum class SensiPreset(
+    val labelEn: String,
+    val labelBn: String,
+    val shortCode: String,
+    val defaultBoostPct: Int,
+    val pointerSpeed: Int,
+    val touchDelayMs: Int
+) {
+    OFF("OFF", "বন্ধ", "OFF", 0, 0, 400),
+    BALANCED("Balanced", "ব্যালেন্সড", "BAL", 10, 4, 300),
+    FAST_DRAG("Fast Drag", "ফাস্ট ড্র্যাগ", "FST", 18, 6, 250),
+    ULTRA_SENSI("Ultra Sensi", "আল্ট্রা সেন্সি", "ULT", 24, 7, 200);
+
+    fun next(): SensiPreset = when (this) {
+        OFF -> BALANCED
+        BALANCED -> FAST_DRAG
+        FAST_DRAG -> ULTRA_SENSI
+        ULTRA_SENSI -> OFF
+    }
+}
+
+enum class ShizukuStatus(val labelEn: String, val labelBn: String) {
+    NOT_INSTALLED("Not Installed", "ইনস্টল নেই"),
+    INSTALLED_NOT_RUNNING("Stopped (Needs Start)", "বন্ধ আছে (চালু করুন)"),
+    NEEDS_PERMISSION("Needs Permission", "অনুমতি দিন"),
+    READY("Shizuku Connected", "সিজুকা কানেক্টেড")
+}
+
+data class SensiRuntimeState(
+    val shizukuStatus: ShizukuStatus = ShizukuStatus.NOT_INSTALLED,
+    val activePreset: SensiPreset = SensiPreset.OFF,
+    val isAppliedToSystem: Boolean = false,
+    val baseDensityDpi: Int = 420,
+    val activeDensityDpi: Int = 420,
+    val currentSmallestWidthDp: Int = 411,
+    val isApplying: Boolean = false,
+    val lastActionMessageEn: String = "Standby • DPI untouched",
+    val lastActionMessageBn: String = "স্ট্যান্ডবাই • DPI স্বাভাবিক"
+)
+
 enum class PermissionKey {
     OVERLAY,
     USAGE_ACCESS,
+    ACCESSIBILITY,
     NOTIFICATIONS,
     BATTERY_OPTIMIZATION,
     DND_ACCESS,
+    WRITE_SETTINGS,
     INSTALL_PACKAGES
 }
 
@@ -261,6 +342,7 @@ object AppRoutes {
     const val MONITOR = "monitor"
     const val ASSISTANT = "assistant"
     const val PERMISSIONS = "permissions"
+    const val GUIDE = "setup_guide"
     const val UPDATES = "updates"
     const val ADMIN = "admin"
     const val DEVELOPER = "developer"

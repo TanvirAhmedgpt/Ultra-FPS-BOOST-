@@ -12,4 +12,5 @@
     <string name="fgs_notification_title">ULTRA FPS Assistant Active</string>
     <string name="fgs_notification_text">Live gaming HUD ready • গেমিং অ্যাসিস্ট্যান্ট চালু আছে</string>
     <string name="fgs_special_use_description">Provides an optional user-enabled floating gaming HUD overlay and live thermal/memory monitor while a detected game is in the foreground.</string>
+    <string name="accessibility_service_description">Detects when a supported game opens or closes so ULTRA FPS Game Space HUD and temporary Sensi/DPI settings can activate and restore automatically. Never reads screen content or passwords.</string>
 </resources>

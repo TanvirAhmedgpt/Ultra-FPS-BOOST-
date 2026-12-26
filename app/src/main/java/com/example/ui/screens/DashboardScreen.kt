@@ -172,6 +172,9 @@ fun DashboardScreen(
                     color = if (boostState.isBoostActive) EmeraldSafe else ElectricCyan
                 )
                 Spacer(modifier = Modifier.width(6.dp))
+                com.example.ui.components.DeveloperHeaderAvatarButton(
+                    onClick = { onNavigate(AppRoutes.DEVELOPER) }
+                )
                 IconButton(
                     onClick = { onNavigate(AppRoutes.SETTINGS) },
                     modifier = Modifier
@@ -591,22 +594,35 @@ fun DashboardScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 QuickActionTile("Update Center", "GitHub Releases", Icons.Rounded.SystemUpdate, NeonBlue, { onNavigate(AppRoutes.UPDATES) }, Modifier.weight(1f))
-                QuickActionTile("Developer", "Mohammad Tanvir", Icons.Rounded.DeveloperMode, EmeraldSafe, { onNavigate(AppRoutes.DEVELOPER) }, Modifier.weight(1f))
+                QuickActionTile("Developer", "Tanvir Ahmed • পরিচিতি", Icons.Rounded.DeveloperMode, EmeraldSafe, { onNavigate(AppRoutes.DEVELOPER) }, Modifier.weight(1f))
             }
+            Spacer(modifier = Modifier.height(10.dp))
+            QuickActionTile(
+                title = localizedText(languageMode, "Sensi & Shizuku Visual Guide", "সিজুকা সেন্সি ও গেম স্পেস গাইড"),
+                subtitle = localizedText(languageMode, "Step-by-step animated tutorial + Play Store & GitHub links", "ছবি-সহ অ্যানিমেটেড নির্দেশিকা ও ডাউনলোড লিংক"),
+                icon = Icons.Rounded.Security,
+                accent = PlasmaPurple,
+                onClick = { onNavigate(AppRoutes.GUIDE) },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        // Featured Developer Spotlight & Feedback Card
+        item {
+            com.example.ui.components.DeveloperSpotlightCard(
+                languageMode = languageMode,
+                sourceTag = "Home Dashboard",
+                onOpenProfile = { onNavigate(AppRoutes.DEVELOPER) }
+            )
         }
 
         item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
-                    text = "Developed & Owned by ${DeveloperIdentity.NAME}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
-                )
                 Text(
                     text = DeveloperIdentity.COPYRIGHT,
                     style = MaterialTheme.typography.labelSmall,

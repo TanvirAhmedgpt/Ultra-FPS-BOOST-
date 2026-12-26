@@ -67,6 +67,7 @@ fun GamesScreen(
     isScanning: Boolean,
     onRescan: () -> Unit,
     onLaunchGame: (DetectedGame) -> Boolean,
+    onOpenDeveloper: () -> Unit = {},
     contentPadding: PaddingValues
 ) {
     val context = LocalContext.current
@@ -201,6 +202,14 @@ fun GamesScreen(
                         color = TextSecondary
                     )
                 }
+            }
+
+            item {
+                com.example.ui.components.DeveloperCompactTouchStrip(
+                    languageMode = languageMode,
+                    sourceTag = "Game Library",
+                    onOpenProfile = onOpenDeveloper
+                )
             }
         }
     }

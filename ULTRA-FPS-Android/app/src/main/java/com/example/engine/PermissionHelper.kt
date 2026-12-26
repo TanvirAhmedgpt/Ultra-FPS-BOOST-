@@ -73,6 +73,14 @@ object PermissionHelper {
         }
     }
 
+    fun canWriteSystemSettings(context: Context): Boolean {
+        return try {
+            Settings.System.canWrite(context)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun canRequestPackageInstalls(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             context.packageManager.canRequestPackageInstalls()
@@ -123,10 +131,19 @@ object PermissionHelper {
             PermissionItem(
                 key = PermissionKey.DND_ACCESS,
                 titleEn = "Do Not Disturb Access",
-                titleBn = "ডু নট ডিস্টার্ব অ্যাক্সেস (ঐচ্ছিক)",
-                descEn = "Optional check to help you silence calls/alerts during ranked matches.",
-                descBn = "র‍্যাংকড ম্যাচে কল বা নোটিফিকেশন সাইলেন্ট রাখতে সহায়ক (ঐচ্ছিক)।",
+                titleBn = "ডু নট ডিস্টার্ব অ্যাক্সেস (অটো DND)",
+                descEn = "Lets the single Boost ON switch silence calls & notifications automatically and restore them on OFF.",
+                descBn = "এক সুইচে Boost ON করলে অটোমেটিক কল ও নোটিফিকেশন সাইলেন্ট করে এবং OFF করলে আগের অবস্থায় ফিরিয়ে দেয়।",
                 isGranted = hasDndPolicyAccess(context),
+                isRequired = false
+            ),
+            PermissionItem(
+                key = PermissionKey.WRITE_SETTINGS,
+                titleEn = "Modify System Settings (Refresh Rate)",
+                titleBn = "সিস্টেম সেটিংস (রিফ্রেশ রেট অনুরোধ)",
+                descEn = "Optional: lets Boost ON request peak_refresh_rate on supported phones and restore it safely on OFF.",
+                descBn = "ঐচ্ছিক: সমর্থিত ফোনে Boost ON করলে হাই রিফ্রেশ রেট সেট করার চেষ্টা করে এবং OFF করলে ফিরিয়ে আনে।",
+                isGranted = canWriteSystemSettings(context),
                 isRequired = false
             ),
             PermissionItem(
@@ -163,6 +180,10 @@ object PermissionHelper {
                 Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS
             )
             PermissionKey.DND_ACCESS -> Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+            PermissionKey.WRITE_SETTINGS -> Intent(
+                Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                Uri.parse("package:${context.packageName}")
+            )
             PermissionKey.INSTALL_PACKAGES -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 Intent(
                     Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -182,6 +203,32 @@ object PermissionHelper {
             ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
             runCatching { context.startActivity(fallback) }
         }
+    }
+
+    fun openDisplaySettings(context: Context) {
+        val intent = Intent(Settings.ACTION_DISPLAY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }.onFailure {
+            runCatching {
+                context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+    }
+
+    fun openBatterySaverSettings(context: Context) {
+        val intent = Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }.onFailure {
+            runCatching {
+                context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+    }
+
+    fun openAppDetailsSettings(context: Context, packageName: String) {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:$packageName")
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
     }
 
     fun getMemoryInfo(context: Context): ActivityManager.MemoryInfo {

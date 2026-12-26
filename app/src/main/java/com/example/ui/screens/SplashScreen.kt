@@ -177,18 +177,35 @@ fun SplashScreen(onFinish: () -> Unit) {
 
             Spacer(modifier = Modifier.weight(1f))
 
-            Text(
-                text = "Developed & Owned by ${DeveloperIdentity.NAME}",
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = DeveloperIdentity.COPYRIGHT,
-                style = MaterialTheme.typography.labelSmall,
-                color = TextMuted,
-                textAlign = TextAlign.Center
-            )
+            androidx.compose.foundation.layout.Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                AsyncImage(
+                    model = R.drawable.developer_tanvir_avatar,
+                    contentDescription = DeveloperIdentity.NAME,
+                    placeholder = previewPainter,
+                    error = previewPainter,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .border(1.5.dp, ElectricCyan, CircleShape)
+                )
+                Column {
+                    Text(
+                        text = "Crafted by ${DeveloperIdentity.NAME}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = ElectricCyan
+                    )
+                    Text(
+                        text = "Trusted Pro Gaming Architect • ${DeveloperIdentity.COPYRIGHT}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted
+                    )
+                }
+            }
         }
     }
 }

@@ -60,6 +60,7 @@ fun PermissionsScreen(
     permissions: List<PermissionItem>,
     onRefresh: () -> Unit,
     onOpenSettings: (PermissionKey) -> Unit,
+    onOpenGuide: () -> Unit = {},
     onContinueToDashboard: () -> Unit,
     onBack: (() -> Unit)?,
     contentPadding: PaddingValues
@@ -229,6 +230,26 @@ fun PermissionsScreen(
                             }
                         }
                     }
+                }
+            }
+
+            item {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onOpenGuide,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.7f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ElectricCyan),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    Text(
+                        text = localizedText(
+                            languageMode,
+                            "OPEN ANIMATED SETUP GUIDE (SHIZUKU + GAME SPACE)",
+                            "ছবি-সহ অ্যানিমেটেড ইউজার গাইড দেখুন (সিজুকা + গেম স্পেস)"
+                        ),
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
 

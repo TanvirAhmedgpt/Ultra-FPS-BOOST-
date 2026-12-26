@@ -61,8 +61,13 @@ class FloatingAssistantService : Service() {
 
     private var panelRefs: HudPanelRefs? = null
     private var bubbleRefs: HudBubbleRefs? = null
+    private var edgeBarRefs: HudEdgeBarRefs? = null
+    private var welcomeBannerView: android.view.View? = null
+    private var welcomeBannerHideJob: Job? = null
+    private var crosshairView: FloatingCrosshairView? = null
     private var panelParams: WindowManager.LayoutParams? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
+    private var edgeBarParams: WindowManager.LayoutParams? = null
 
     private var monitorJob: Job? = null
     private var latestPingText: String = "-- ms"
@@ -72,9 +77,31 @@ class FloatingAssistantService : Service() {
     private var savedBubbleY: Int = -1
     private var savedPanelX: Int = -1
     private var savedPanelY: Int = -1
+    private var autoStartAssistant: Boolean = true
+    private var showEdgeHandle: Boolean = true
     private var autoDetectFreeFire: Boolean = true
     private var requestMaxRefreshRate: Boolean = true
+    private var autoDndOnBoost: Boolean = true
+    private var crosshairEnabled: Boolean = false
+    private var crosshairStyle: com.example.model.CrosshairStyle = com.example.model.CrosshairStyle.CROSS
+    private var crosshairColor: com.example.model.CrosshairColor = com.example.model.CrosshairColor.CYAN
+    private var dragGuideEnabled: Boolean = false
+    private var dragGuideHeightDp: Int = 88
+    private var crosshairScale: Int = 100
+    private var crosshairAlpha: Int = 90
+    private var crosshairOffsetYDp: Int = 0
+    private var sensiPreset: com.example.model.SensiPreset = com.example.model.SensiPreset.FAST_DRAG
+    private var autoApplySensiOnGame: Boolean = true
+    private var customSensiBoostPct: Int = 18
+    private var lastCrosshairLayoutKey: String = ""
+    private var watcherPollMs: Long = 1200L
     private var positionsLoaded: Boolean = false
+
+    // Game Space watcher tracking state
+    private var lastAutoDetectedGamePkg: String? = null
+    private var noGamePollCount: Int = 0
+    private var autoActivatedByWatcher: Boolean = false
+    private var edgeBarAutoShown: Boolean = false
 
     companion object {
         const val CHANNEL_ID = "ultra_fps_assistant_channel"
@@ -87,6 +114,8 @@ class FloatingAssistantService : Service() {
         const val ACTION_RESTORE_PANEL = "com.example.action.RESTORE_ASSISTANT"
         const val ACTION_TOGGLE_BOOST = "com.example.action.TOGGLE_BOOST"
         const val ACTION_RESET_POSITION = "com.example.action.RESET_HUD_POSITION"
+        const val ACTION_INSTANT_GAME_DETECTED = "com.example.action.INSTANT_GAME_DETECTED"
+        const val ACTION_INSTANT_GAME_EXITED = "com.example.action.INSTANT_GAME_EXITED"
         const val ACTION_STOP_SERVICE = "com.example.action.STOP_ASSISTANT"
 
         const val EXTRA_GAME_NAME = "extra_game_name"
@@ -120,6 +149,35 @@ class FloatingAssistantService : Service() {
                 putExtra(EXTRA_ACTIVATE_BOOST, activateBoost)
             }
             dispatchServiceIntent(context, intent, startAsForeground = !_isRunning.value)
+        }
+
+        /**
+         * Starts the silent background Game Space watcher so launching any game directly
+         * from the phone home screen automatically triggers Boost + side edge bar.
+         */
+        fun startWatcher(context: Context) {
+            if (_isRunning.value) return
+            start(
+                context = context,
+                panelMode = FloatingPanelMode.HIDDEN,
+                activateBoost = false
+            )
+        }
+
+        fun onInstantGameWindowDetected(context: Context, packageName: String) {
+            val intent = Intent(context, FloatingAssistantService::class.java).apply {
+                action = ACTION_INSTANT_GAME_DETECTED
+                putExtra(EXTRA_GAME_PACKAGE, packageName)
+            }
+            dispatchServiceIntent(context, intent, startAsForeground = !_isRunning.value)
+        }
+
+        fun onInstantGameWindowExited(context: Context) {
+            if (!_isRunning.value) return
+            val intent = Intent(context, FloatingAssistantService::class.java).apply {
+                action = ACTION_INSTANT_GAME_EXITED
+            }
+            dispatchServiceIntent(context, intent, startAsForeground = false)
         }
 
         fun sendAction(context: Context, action: String) {
@@ -166,14 +224,44 @@ class FloatingAssistantService : Service() {
         createNotificationChannel()
 
         scope.launch {
-            val s = container.preferences.settingsFlow.first()
-            savedBubbleX = s.bubbleX
-            savedBubbleY = s.bubbleY
-            savedPanelX = s.panelX
-            savedPanelY = s.panelY
-            autoDetectFreeFire = s.autoDetectFreeFire
-            requestMaxRefreshRate = s.requestMaxRefreshRate
-            positionsLoaded = true
+            val dbGames = runCatching { container.database.dao().getAllGamesOnce() }.getOrDefault(emptyList())
+            val scanned = GameDetector.scanInstalledGames(this@FloatingAssistantService, dbGames)
+            trackedPackages = (GameDetector.getKnownGamePackages() + scanned.map { it.packageName }).toSet()
+        }
+
+        // Compute adaptive polling interval once based on device RAM/CPU/Hz tier
+        telemetryMonitor?.readDeviceProfile()?.let { prof ->
+            watcherPollMs = com.example.engine.AdaptivePerformancePlanner.buildPlan(prof).watcherPollMs
+        }
+
+        scope.launch {
+            container.preferences.settingsFlow.collect { s ->
+                autoStartAssistant = s.autoStartAssistant
+                showEdgeHandle = s.showEdgeHandle
+                autoDetectFreeFire = s.autoDetectFreeFire
+                requestMaxRefreshRate = s.requestMaxRefreshRate
+                autoDndOnBoost = s.autoDndOnBoost
+                crosshairEnabled = s.crosshairEnabled
+                crosshairStyle = s.crosshairStyle
+                crosshairColor = s.crosshairColor
+                dragGuideEnabled = s.dragGuideEnabled
+                dragGuideHeightDp = s.dragGuideHeightDp
+                crosshairScale = s.crosshairScale
+                crosshairAlpha = s.crosshairAlpha
+                crosshairOffsetYDp = s.crosshairOffsetYDp
+                sensiPreset = s.sensiPreset
+                autoApplySensiOnGame = s.autoApplySensiOnGame
+                customSensiBoostPct = s.customSensiBoostPct
+                if (!positionsLoaded) {
+                    savedBubbleX = s.bubbleX
+                    savedBubbleY = s.bubbleY
+                    savedPanelX = s.panelX
+                    savedPanelY = s.panelY
+                    positionsLoaded = true
+                }
+                syncCrosshairVisibility(_detectedActiveGame.value)
+                refreshPanelUI()
+            }
         }
     }
 
@@ -183,20 +271,6 @@ class FloatingAssistantService : Service() {
 
         val appContainer = (application as UltraFpsApp).container
         val prefs = appContainer.preferences
-
-        // Keep preferences fresh without spawning duplicate loops
-        scope.launch {
-            val s = prefs.settingsFlow.first()
-            autoDetectFreeFire = s.autoDetectFreeFire
-            requestMaxRefreshRate = s.requestMaxRefreshRate
-            if (!positionsLoaded) {
-                savedBubbleX = s.bubbleX
-                savedBubbleY = s.bubbleY
-                savedPanelX = s.panelX
-                savedPanelY = s.panelY
-                positionsLoaded = true
-            }
-        }
 
         when (intent?.action) {
             ACTION_STOP_SERVICE -> {
@@ -222,6 +296,36 @@ class FloatingAssistantService : Service() {
             ACTION_TOGGLE_BOOST -> {
                 toggleBoostState()
                 updateNotification()
+                return START_STICKY
+            }
+            ACTION_INSTANT_GAME_DETECTED -> {
+                _isRunning.value = true
+                boostController?.setOverlayServiceActive(true)
+                telemetryMonitor?.startFrameMonitoring(FRAME_CONSUMER_ID)
+                val pkg = intent.getStringExtra(EXTRA_GAME_PACKAGE)
+                if (pkg != null) {
+                    trackedPackages = trackedPackages + pkg
+                    scope.launch {
+                        val s = prefs.settingsFlow.first()
+                        autoStartAssistant = s.autoStartAssistant
+                        showEdgeHandle = s.showEdgeHandle
+                        autoDetectFreeFire = s.autoDetectFreeFire
+                        requestMaxRefreshRate = s.requestMaxRefreshRate
+                        autoDndOnBoost = s.autoDndOnBoost
+                        sensiPreset = s.sensiPreset
+                        autoApplySensiOnGame = s.autoApplySensiOnGame
+                        customSensiBoostPct = s.customSensiBoostPct
+                        if (autoStartAssistant) {
+                            onGameEntered(pkg)
+                        }
+                    }
+                }
+                startTelemetryLoop()
+                updateNotification()
+                return START_STICKY
+            }
+            ACTION_INSTANT_GAME_EXITED -> {
+                onGameExited()
                 return START_STICKY
             }
             ACTION_RESET_POSITION -> {
@@ -261,6 +365,7 @@ class FloatingAssistantService : Service() {
                 targetGamePackage = gamePkg,
                 targetGameName = gameName,
                 requestMaxRefreshRate = requestMaxRefreshRate,
+                autoDndOnBoost = autoDndOnBoost,
                 autoDetectFreeFire = autoDetectFreeFire,
                 initialPanelMode = desiredMode
             )
@@ -312,7 +417,8 @@ class FloatingAssistantService : Service() {
     private fun defaultBubbleY(): Int = (screenHeight() / 3).coerceAtLeast(dp(80))
 
     private fun applyRefreshRatePreference(params: WindowManager.LayoutParams) {
-        val wantMax = (boostController?.state?.value?.isBoostActive == true) && requestMaxRefreshRate
+        val isBoostOn = boostController?.state?.value?.isBoostActive == true
+        val wantMax = isBoostOn && requestMaxRefreshRate
         if (wantMax) {
             val best = telemetryMonitor?.getHighestRefreshRateMode()
             if (best != null) {
@@ -325,12 +431,20 @@ class FloatingAssistantService : Service() {
             params.preferredDisplayModeId = 0
             params.preferredRefreshRate = 0f
         }
+        // Keep screen awake cleanly only while Boost is ON
+        if (isBoostOn) {
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        } else {
+            params.flags = params.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON.inv()
+        }
     }
 
     private fun showExpandedPanel() {
         if (!PermissionHelper.canDrawOverlays(this)) return
 
         removeBubbleView()
+        removeEdgeBarView()
+        edgeBarAutoShown = false
         _isMinimized.value = false
         boostController?.setPanelMode(FloatingPanelMode.EXPANDED)
 
@@ -367,6 +481,61 @@ class FloatingAssistantService : Service() {
                     latestPingText = res?.avgPingMs?.let { "${it} ms" } ?: "Offline"
                     refsSafeUpdatePing(latestPingText)
                 }
+            },
+            onToggleDnd = {
+                if (!PermissionHelper.hasDndPolicyAccess(this)) {
+                    Toast.makeText(this, "Grant DND access in Permissions first", Toast.LENGTH_SHORT).show()
+                } else {
+                    val isNowOn = boostController?.toggleManualDnd() == true
+                    val msg = if (isNowOn) {
+                        "DND ON (Repeat/Starred calls allowed)"
+                    } else {
+                        "DND OFF • All calls ring normally"
+                    }
+                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                    refreshPanelUI()
+                }
+            },
+            onToggleAim = {
+                val next = !crosshairEnabled
+                crosshairEnabled = next
+                scope.launch { (application as UltraFpsApp).container.preferences.setCrosshairEnabled(next) }
+                syncCrosshairVisibility(_detectedActiveGame.value)
+                Toast.makeText(this, if (next) "Visual Aim ON (Free Fire)" else "Visual Aim OFF", Toast.LENGTH_SHORT).show()
+                refreshPanelUI()
+            },
+            onCycleSensi = {
+                val nextPreset = sensiPreset.next()
+                sensiPreset = nextPreset
+                customSensiBoostPct = nextPreset.defaultBoostPct
+                val app = application as UltraFpsApp
+                scope.launch {
+                    app.container.preferences.setSensiPreset(nextPreset)
+                    if (nextPreset == com.example.model.SensiPreset.OFF) {
+                        app.container.sensiManager.restoreOriginalSystemSensi()
+                        Toast.makeText(this@FloatingAssistantService, "Sensi OFF • Original DPI restored", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val applied = app.container.sensiManager.applySensiPreset(
+                            preset = nextPreset,
+                            customBoostPct = nextPreset.defaultBoostPct,
+                            targetGamePackage = _detectedActiveGame.value
+                        )
+                        val msg = if (applied) {
+                            "Sensi: ${nextPreset.labelEn} (DPI applied)"
+                        } else {
+                            "Sensi: ${nextPreset.labelEn} saved • Start Shizuku for DPI"
+                        }
+                        Toast.makeText(this@FloatingAssistantService, msg, Toast.LENGTH_SHORT).show()
+                    }
+                    refreshPanelUI()
+                }
+            },
+            onOpenApp = {
+                val intent = Intent(this, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                }
+                runCatching { startActivity(intent) }
+                showBubble()
             }
         )
 
@@ -451,6 +620,8 @@ class FloatingAssistantService : Service() {
         if (!PermissionHelper.canDrawOverlays(this)) return
 
         removePanelView()
+        removeEdgeBarView()
+        edgeBarAutoShown = false
         _isMinimized.value = true
         boostController?.setPanelMode(FloatingPanelMode.MINIMIZED_BUBBLE)
 
@@ -552,6 +723,8 @@ class FloatingAssistantService : Service() {
     private fun hideAllOverlayViewsKeepServiceAlive(showHintToast: Boolean) {
         removePanelView()
         removeBubbleView()
+        removeEdgeBarView()
+        edgeBarAutoShown = false
         _isMinimized.value = false
         boostController?.setPanelMode(FloatingPanelMode.HIDDEN)
         updateNotification()
@@ -576,6 +749,7 @@ class FloatingAssistantService : Service() {
                 targetGamePackage = activeGamePkg,
                 targetGameName = activeGamePkg?.let { GameDetector.getGameDisplayName(it) },
                 requestMaxRefreshRate = requestMaxRefreshRate,
+                autoDndOnBoost = autoDndOnBoost,
                 autoDetectFreeFire = autoDetectFreeFire,
                 initialPanelMode = bc.state.value.panelMode
             )
@@ -622,6 +796,22 @@ class FloatingAssistantService : Service() {
             Color.parseColor(if (boostActive) FloatingHudViews.COLOR_EMERALD else FloatingHudViews.COLOR_TEXT_SECONDARY)
         )
         FloatingHudViews.styleBoostButton(refs.boostToggleButton, this, boostActive)
+        val dndOn = boost?.autoDndApplied == true
+        FloatingHudViews.styleQuickToggle(refs.dndQuickButton, this, "DND", dndOn, FloatingHudViews.COLOR_AMBER)
+        FloatingHudViews.styleQuickToggle(refs.aimQuickButton, this, "AIM", crosshairEnabled, FloatingHudViews.COLOR_CYAN)
+        val sensiActive = sensiPreset != com.example.model.SensiPreset.OFF
+        FloatingHudViews.styleQuickToggle(
+            button = refs.sensiQuickButton,
+            context = this,
+            label = "SEN ${sensiPreset.shortCode}",
+            isActive = sensiActive,
+            activeHex = FloatingHudViews.COLOR_PURPLE
+        )
+        if (!sensiActive) {
+            refs.sensiQuickButton.text = "SEN OFF"
+        } else {
+            refs.sensiQuickButton.text = "SEN ${sensiPreset.shortCode}"
+        }
 
         val borderHex = when {
             snap.batteryTempCelsius >= 42f ||
@@ -664,28 +854,307 @@ class FloatingAssistantService : Service() {
                 if (panelRefs != null) refreshPanelUI()
                 if (bubbleRefs != null) refreshBubbleUI()
 
-                // Foreground game watcher (Free Fire / Free Fire MAX auto-profile activation!)
+                // Foreground Game Space Watcher: UsageStats fallback alongside instant AccessibilityService
                 val activePkg = GameDetector.detectForegroundGamePackage(
                     this@FloatingAssistantService,
                     trackedPackages
                 )
-                val app = application as UltraFpsApp
                 if (activePkg != null) {
-                    app.container.soundEffects.setGameActive(true)
-                    _detectedActiveGame.value = activePkg
-                    boostController?.onForegroundGameDetected(
-                        packageName = activePkg,
-                        autoDetectFreeFire = autoDetectFreeFire,
-                        requestMaxRefreshRate = requestMaxRefreshRate
-                    )
+                    onGameEntered(activePkg)
                 } else {
-                    app.container.soundEffects.setGameActive(false)
-                    _detectedActiveGame.value = null
+                    noGamePollCount++
+                    if (lastAutoDetectedGamePkg != null && noGamePollCount >= 2) {
+                        onGameExited()
+                    }
                 }
 
-                delay(1500L)
+                delay(watcherPollMs)
             }
         }
+    }
+
+    private fun onGameEntered(activePkg: String) {
+        val app = application as UltraFpsApp
+        noGamePollCount = 0
+        val isNewGameEntry = lastAutoDetectedGamePkg != activePkg
+        lastAutoDetectedGamePkg = activePkg
+        app.container.soundEffects.setGameActive(true)
+        _detectedActiveGame.value = activePkg
+
+        if (isNewGameEntry && autoStartAssistant) {
+            val wasBoostAlreadyOn = boostController?.state?.value?.isBoostActive == true
+            boostController?.onForegroundGameDetected(
+                packageName = activePkg,
+                autoDetectFreeFire = autoDetectFreeFire,
+                requestMaxRefreshRate = requestMaxRefreshRate,
+                autoDndOnBoost = autoDndOnBoost,
+                autoBoostAnyGame = true
+            )
+            if (!wasBoostAlreadyOn) {
+                autoActivatedByWatcher = true
+            }
+            if (autoApplySensiOnGame && sensiPreset != com.example.model.SensiPreset.OFF) {
+                scope.launch {
+                    app.container.sensiManager.applySensiPreset(
+                        preset = sensiPreset,
+                        customBoostPct = customSensiBoostPct,
+                        targetGamePackage = activePkg
+                    )
+                }
+            }
+            val gameName = GameDetector.getGameDisplayName(activePkg)
+            if (PermissionHelper.canDrawOverlays(this@FloatingAssistantService)) {
+                showGameSpaceWelcomeBanner(gameName)
+                if (panelRefs == null && bubbleRefs == null) {
+                    if (showEdgeHandle) {
+                        showGameSpaceEdgeBar()
+                        edgeBarAutoShown = true
+                    } else {
+                        showBubble()
+                    }
+                }
+            } else {
+                Toast.makeText(
+                    this@FloatingAssistantService,
+                    "Game Space Boost ON • $gameName",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            updateNotification()
+        }
+        syncCrosshairVisibility(activePkg)
+    }
+
+    private fun onGameExited() {
+        val app = application as UltraFpsApp
+        app.container.soundEffects.setGameActive(false)
+        _detectedActiveGame.value = null
+        syncCrosshairVisibility(null)
+
+        if (lastAutoDetectedGamePkg != null) {
+            lastAutoDetectedGamePkg = null
+            removeWelcomeBanner()
+            if (edgeBarAutoShown) {
+                removeEdgeBarView()
+                edgeBarAutoShown = false
+            }
+            if (app.container.sensiManager.state.value.isAppliedToSystem) {
+                scope.launch {
+                    app.container.sensiManager.restoreOriginalSystemSensi()
+                }
+            }
+            if (autoActivatedByWatcher && panelRefs == null) {
+                autoActivatedByWatcher = false
+                boostController?.turnBoostOff()
+                updateNotification()
+            }
+        }
+    }
+
+    private fun showGameSpaceWelcomeBanner(gameName: String) {
+        if (!PermissionHelper.canDrawOverlays(this)) return
+        removeWelcomeBanner()
+        val snap = telemetryMonitor?.captureTelemetry()
+        val hzLabel = "${snap?.displayRefreshRateHz?.toInt() ?: 60}Hz"
+        val sensiLabel = if (sensiPreset != com.example.model.SensiPreset.OFF) {
+            "Sensi ${sensiPreset.labelEn}"
+        } else {
+            "Safe Mode"
+        }
+        val banner = FloatingHudViews.buildGameSpaceWelcomeBanner(
+            context = this,
+            gameName = gameName,
+            hzLabel = hzLabel,
+            sensiLabel = sensiLabel
+        )
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = dp(24)
+        }
+        banner.translationY = -dp(56).toFloat()
+        banner.alpha = 0f
+        welcomeBannerView = banner
+        runCatching {
+            windowManager?.addView(banner, params)
+            banner.animate()
+                .translationY(0f)
+                .alpha(1f)
+                .setDuration(260L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        }
+        welcomeBannerHideJob = scope.launch {
+            delay(2_600L)
+            removeWelcomeBanner()
+        }
+    }
+
+    private fun removeWelcomeBanner() {
+        welcomeBannerHideJob?.cancel()
+        welcomeBannerHideJob = null
+        welcomeBannerView?.let { runCatching { windowManager?.removeView(it) } }
+        welcomeBannerView = null
+    }
+
+    private fun showGameSpaceEdgeBar() {
+        if (!PermissionHelper.canDrawOverlays(this)) return
+        if (edgeBarRefs != null) return
+
+        val refs = FloatingHudViews.buildGameSpaceEdgeBar(this)
+        val barWidth = dp(18)
+        val barHeight = dp(76)
+        val startY = if (savedBubbleY >= 0) {
+            savedBubbleY.coerceIn(dp(40), (screenHeight() - barHeight - dp(40)).coerceAtLeast(dp(40)))
+        } else {
+            (screenHeight() / 3).coerceAtLeast(dp(80))
+        }
+
+        val params = WindowManager.LayoutParams(
+            barWidth,
+            barHeight,
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.END
+            x = 0
+            y = startY
+        }
+        applyRefreshRatePreference(params)
+
+        var downY = 0f
+        var downX = 0f
+        var initY = 0
+        var draggedVert = false
+        refs.root.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX
+                    downY = event.rawY
+                    initY = params.y
+                    draggedVert = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downX
+                    val dy = event.rawY - downY
+                    // Swipe left opens the full Game Space HUD immediately
+                    if (dx < -dp(24)) {
+                        removeEdgeBarView()
+                        edgeBarAutoShown = false
+                        showExpandedPanel()
+                        return@setOnTouchListener true
+                    }
+                    if (abs(dy) > 10f) {
+                        draggedVert = true
+                        params.y = (initY + dy).toInt().coerceIn(dp(30), (screenHeight() - barHeight - dp(30)).coerceAtLeast(dp(30)))
+                        runCatching { windowManager?.updateViewLayout(refs.root, params) }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (draggedVert) {
+                        savedBubbleY = params.y
+                    } else {
+                        // Tap opens full Gaming HUD
+                        removeEdgeBarView()
+                        edgeBarAutoShown = false
+                        showExpandedPanel()
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+
+        refs.root.translationX = dp(24).toFloat()
+        refs.root.alpha = 0f
+        edgeBarRefs = refs
+        edgeBarParams = params
+        runCatching {
+            windowManager?.addView(refs.root, params)
+            refs.root.animate()
+                .translationX(0f)
+                .alpha(1f)
+                .setDuration(240L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        }
+    }
+
+    private fun removeEdgeBarView() {
+        edgeBarRefs?.root?.let { runCatching { windowManager?.removeView(it) } }
+        edgeBarRefs = null
+        edgeBarParams = null
+    }
+
+    private fun syncCrosshairVisibility(activePackage: String?) {
+        val shouldShow = crosshairEnabled &&
+            PermissionHelper.canDrawOverlays(this) &&
+            GameDetector.isFreeFirePackage(activePackage)
+        if (!shouldShow) {
+            removeCrosshairView()
+            return
+        }
+        val layoutKey = "$dragGuideEnabled:$dragGuideHeightDp:$crosshairOffsetYDp"
+        val existing = crosshairView
+        if (existing != null && lastCrosshairLayoutKey == layoutKey) {
+            existing.updateConfig(
+                newStyle = crosshairStyle,
+                newColor = crosshairColor,
+                newDragGuideEnabled = dragGuideEnabled,
+                newDragGuideHeightDp = dragGuideHeightDp,
+                newScalePercent = crosshairScale,
+                newAlphaPercent = crosshairAlpha
+            )
+            return
+        }
+        if (existing != null) {
+            removeCrosshairView()
+        }
+
+        val view = FloatingCrosshairView(
+            context = this,
+            style = crosshairStyle,
+            colorSpec = crosshairColor,
+            dragGuideEnabled = dragGuideEnabled,
+            dragGuideHeightDp = dragGuideHeightDp,
+            scalePercent = crosshairScale,
+            alphaPercent = crosshairAlpha
+        )
+        val widthPx = if (dragGuideEnabled) dp(84) else dp(52)
+        val heightPx = if (dragGuideEnabled) dp(52 + dragGuideHeightDp) else dp(52)
+        // Shift Y so the reticle dot stays aligned to exact screen center (cy = 28dp when drag guide is active)
+        val anchorShiftPx = if (dragGuideEnabled) (heightPx / 2 - dp(28)) else 0
+        val params = WindowManager.LayoutParams(
+            widthPx,
+            heightPx,
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.CENTER
+            y = anchorShiftPx + dp(crosshairOffsetYDp)
+        }
+        crosshairView = view
+        lastCrosshairLayoutKey = layoutKey
+        runCatching { windowManager?.addView(view, params) }
+    }
+
+    private fun removeCrosshairView() {
+        crosshairView?.let { runCatching { windowManager?.removeView(it) } }
+        crosshairView = null
+        lastCrosshairLayoutKey = ""
     }
 
     private fun removePanelView() {
@@ -778,13 +1247,22 @@ class FloatingAssistantService : Service() {
     override fun onDestroy() {
         monitorJob?.cancel()
         telemetryMonitor?.stopFrameMonitoring(FRAME_CONSUMER_ID)
+        removeWelcomeBanner()
         removePanelView()
         removeBubbleView()
+        removeEdgeBarView()
+        removeCrosshairView()
         _isRunning.value = false
         _isMinimized.value = false
         _detectedActiveGame.value = null
         boostController?.setOverlayServiceActive(false)
-        (application as? UltraFpsApp)?.container?.soundEffects?.setGameActive(false)
+        val app = application as? UltraFpsApp
+        app?.container?.soundEffects?.setGameActive(false)
+        if (app?.container?.sensiManager?.state?.value?.isAppliedToSystem == true) {
+            CoroutineScope(Dispatchers.IO).launch {
+                app.container.sensiManager.restoreOriginalSystemSensi()
+            }
+        }
         scope.cancel()
         super.onDestroy()
     }

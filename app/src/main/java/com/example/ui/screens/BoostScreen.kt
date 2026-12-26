@@ -49,14 +49,26 @@ import com.example.ui.theme.TextSecondary
 @Composable
 fun BoostScreen(
     languageMode: LanguageMode,
+    deviceProfile: com.example.model.DeviceProfile,
+    adaptivePlan: com.example.model.AdaptiveTuningPlan,
     boostState: BoostSessionState,
     refreshDiagnostic: RefreshRateDiagnostic,
     isBoosting: Boolean,
     isBoosted: Boolean,
     steps: List<OptimizationStep>,
     latestReport: BoostReport?,
+    settings: com.example.data.preferences.UserSettings,
+    sensiState: com.example.model.SensiRuntimeState,
     onToggleBoost: () -> Unit,
     onRunBoost: () -> Unit,
+    onSelectSensiPreset: (com.example.model.SensiPreset) -> Unit,
+    onChangeSensiBoostPct: (Int) -> Unit,
+    onToggleAutoApplySensi: (Boolean) -> Unit,
+    onApplySensiNow: () -> Unit,
+    onResetSensiDpi: () -> Unit,
+    onConnectShizuku: () -> Unit,
+    onOpenSetupGuide: () -> Unit,
+    onOpenDeveloper: () -> Unit = {},
     onBack: () -> Unit,
     contentPadding: PaddingValues
 ) {
@@ -93,6 +105,42 @@ fun BoostScreen(
                     languageMode = languageMode,
                     diag = refreshDiagnostic
                 )
+            }
+
+            item {
+                AdaptiveTierCard(
+                    languageMode = languageMode,
+                    deviceProfile = deviceProfile,
+                    plan = adaptivePlan
+                )
+            }
+
+            item {
+                com.example.ui.components.GamingSensiCard(
+                    languageMode = languageMode,
+                    selectedPreset = settings.sensiPreset,
+                    autoApplyOnGame = settings.autoApplySensiOnGame,
+                    customBoostPct = settings.customSensiBoostPct,
+                    runtimeState = sensiState,
+                    onSelectPreset = onSelectSensiPreset,
+                    onChangeBoostPct = onChangeSensiBoostPct,
+                    onToggleAutoApply = onToggleAutoApplySensi,
+                    onApplyNow = onApplySensiNow,
+                    onResetDpi = onResetSensiDpi,
+                    onConnectShizuku = onConnectShizuku,
+                    onOpenGuide = onOpenSetupGuide
+                )
+            }
+
+            item {
+                FreeFireNonRootGuideCard(
+                    languageMode = languageMode,
+                    maxHz = refreshDiagnostic.maxSupportedHz.toInt().coerceAtLeast(60)
+                )
+            }
+
+            item {
+                FreeFireSensitivityGuideCard(languageMode = languageMode)
             }
 
             item {
@@ -216,6 +264,14 @@ fun BoostScreen(
                     }
                 }
             }
+
+            item {
+                com.example.ui.components.DeveloperCompactTouchStrip(
+                    languageMode = languageMode,
+                    sourceTag = "Boost Engine",
+                    onOpenProfile = onOpenDeveloper
+                )
+            }
         }
     }
 }
@@ -233,6 +289,193 @@ private fun ComparisonRow(label: String, before: String, after: String) {
             text = "$before  →  $after",
             style = MaterialTheme.typography.labelMedium,
             color = TextPrimary
+        )
+    }
+}
+
+@Composable
+private fun FreeFireNonRootGuideCard(
+    languageMode: LanguageMode,
+    maxHz: Int
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val commands = buildString {
+        appendLine("adb shell cmd game mode performance com.dts.freefireth")
+        appendLine("adb shell cmd game mode performance com.dts.freefiremax")
+        if (maxHz >= 90) {
+            appendLine("adb shell settings put system peak_refresh_rate $maxHz.0")
+        }
+    }.trim()
+
+    HudPanel(
+        borderColor = PlasmaPurple.copy(alpha = 0.65f),
+        accentGlow = PlasmaPurple
+    ) {
+        Text(
+            text = localizedText(
+                languageMode,
+                "Why Free Fire Stays at 60 FPS (Non-Root)",
+                "ফ্রি ফায়ার ৬০ FPS-এ আটকে থাকলে করণীয়"
+            ),
+            style = MaterialTheme.typography.titleMedium,
+            color = PlasmaPurple
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = localizedText(
+                languageMode,
+                "Android forbids normal apps from modifying Free Fire's internal FPS cap or GPU clocks. Real ways to unlock smoother play without root:\n1) Inside Free Fire → Display → High FPS (ON/High)\n2) Phone Display → High Refresh Rate (${maxHz}Hz) & Battery Saver OFF\n3) Free Fire App Info → Battery → Unrestricted\n4) Optional Android 12+ Game Mode via ADB / Shizuku:",
+                "নন-রুট অ্যান্ড্রয়েডে সাধারণ অ্যাপ ফ্রি ফায়ারের ভেতরের ৬০ FPS লক বা GPU ক্লক বদলাতে পারে না। আসল উপায়:\n১) ফ্রি ফায়ার → Display → High FPS চালু করুন\n২) ফোন Display → ${maxHz}Hz চালু ও ব্যাটারি সেভার বন্ধ করুন\n৩) Free Fire App Info → Battery → Unrestricted দিন\n৪) ঐচ্ছিক Android 12+ Game Mode (ADB / Shizuku কমান্ড):"
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSecondary
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = commands,
+            fontFamily = com.example.ui.theme.JetBrainsMonoFamily,
+            style = MaterialTheme.typography.labelSmall,
+            color = ElectricCyan
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.OutlinedButton(
+                onClick = {
+                    val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("ULTRA FPS ADB Commands", commands))
+                    android.widget.Toast.makeText(context, "Copied official Game Mode commands", android.widget.Toast.LENGTH_SHORT).show()
+                },
+                border = androidx.compose.foundation.BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.7f)),
+                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = ElectricCyan),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = localizedText(languageMode, "Copy Commands", "কমান্ড কপি"),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1
+                )
+            }
+            androidx.compose.material3.OutlinedButton(
+                onClick = {
+                    com.example.engine.PermissionHelper.openAppDetailsSettings(context, "com.dts.freefireth")
+                },
+                border = androidx.compose.foundation.BorderStroke(1.dp, PlasmaPurple.copy(alpha = 0.7f)),
+                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = PlasmaPurple),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = localizedText(languageMode, "Free Fire Info", "ফ্রি ফায়ার সেটিংস"),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FreeFireSensitivityGuideCard(languageMode: LanguageMode) {
+    HudPanel(borderColor = ElectricCyan.copy(alpha = 0.5f)) {
+        Text(
+            text = localizedText(
+                languageMode,
+                "Free Fire Safe Sensitivity Guide (Manual)",
+                "ফ্রি ফায়ার সেফ সেন্সিটিভিটি গাইড (ব্যান-মুক্ত)"
+            ),
+            style = MaterialTheme.typography.titleMedium,
+            color = ElectricCyan
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = localizedText(
+                languageMode,
+                "No auto-headshot / macro / cheat is used (those risk permanent Free Fire bans). Adjust these official in-game sliders manually for smoother drag shots:",
+                "কোনো অটো-হেডশট/ম্যাক্রো/হ্যাক ব্যবহার করা হয় না (এতে আইডি ব্যান হয়)। গেমের ভেতর নিজে এই সেন্সিটিভিটি সেট করুন:"
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSecondary
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        ComparisonRow("2–4 GB RAM", "Gen 100 • Red Dot 95", "2x 85 • 4x 75")
+        ComparisonRow("6–8 GB RAM", "Gen 95–100 • Red Dot 90", "2x 80 • 4x 70")
+        ComparisonRow("12 GB+ / 120Hz", "Gen 88–95 • Red Dot 85", "2x 75 • 4x 65")
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = localizedText(
+                languageMode,
+                "Tip: Keep Fire Button size 42–50% and enable Visual Aim & Drag Guide (Free Fire only) in the HUD tab.",
+                "টিপ: Fire Button সাইজ ৪২–৫০% রাখুন এবং HUD ট্যাব থেকে ভিজ্যুয়াল এইম ও ড্র্যাগ গাইড (শুধু ফ্রি ফায়ার) চালু করুন।"
+            ),
+            style = MaterialTheme.typography.labelSmall,
+            color = ElectricCyan.copy(alpha = 0.85f)
+        )
+    }
+}
+
+@Composable
+private fun AdaptiveTierCard(
+    languageMode: LanguageMode,
+    deviceProfile: com.example.model.DeviceProfile,
+    plan: com.example.model.AdaptiveTuningPlan
+) {
+    val tierColor = when (plan.tier) {
+        com.example.model.DeviceTier.LOW -> AmberWarm
+        com.example.model.DeviceTier.MID -> ElectricCyan
+        com.example.model.DeviceTier.HIGH -> EmeraldSafe
+        com.example.model.DeviceTier.FLAGSHIP -> PlasmaPurple
+    }
+    HudPanel(borderColor = tierColor.copy(alpha = 0.7f), accentGlow = tierColor) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = localizedText(
+                        languageMode,
+                        "Auto Device Tier Engine",
+                        "অটো ডিভাইস পারফরম্যান্স টিয়ার"
+                    ),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary
+                )
+                Text(
+                    text = "${deviceProfile.totalRamMb / 1024} GB RAM • ${deviceProfile.cpuCores} Cores • ${deviceProfile.maxSupportedRefreshRateHz.toInt()} Hz",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary
+                )
+            }
+            StatusPill(
+                text = localizedText(languageMode, plan.tier.labelEn, plan.tier.labelBn),
+                color = tierColor
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = localizedText(languageMode, plan.strategyNoteEn, plan.strategyNoteBn),
+            style = MaterialTheme.typography.bodySmall,
+            color = tierColor
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        ComparisonRow(
+            localizedText(languageMode, "Free Fire Graphics", "ফ্রি ফায়ার গ্রাফিক্স"),
+            localizedText(languageMode, plan.recommendedGraphicsEn, plan.recommendedGraphicsBn),
+            localizedText(languageMode, plan.recommendedFpsEn, plan.recommendedFpsBn)
+        )
+        ComparisonRow(
+            localizedText(languageMode, "HUD Overhead", "অ্যাপ ওভারহেড"),
+            if (plan.lowOverheadMode) "Ultra-Light (${plan.watcherPollMs}ms)" else "Active (${plan.watcherPollMs}ms)",
+            "Fire: ${plan.recommendedFireButton}"
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = plan.recommendedSensitivity,
+            fontFamily = com.example.ui.theme.JetBrainsMonoFamily,
+            style = MaterialTheme.typography.labelSmall,
+            color = ElectricCyan
         )
     }
 }

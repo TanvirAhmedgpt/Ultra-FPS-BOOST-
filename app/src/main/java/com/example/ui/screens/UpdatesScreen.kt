@@ -272,8 +272,8 @@ fun UpdatesScreen(
                                     Text(
                                         text = localizedText(
                                             languageMode,
-                                            "Push this synced project to your release branch or publish v1.0.0 with update-manifest.json on GitHub Releases.",
-                                            "এই প্রজেক্ট GitHub-এ সিংক করে release ব্রাঞ্চে পুশ করুন অথবা প্রথম রিলিজে update-manifest.json যুক্ত করুন।"
+                                            "GitHub returned 404 for update-manifest.json. Ensure the file in Attach binaries is named EXACTLY 'update-manifest.json' (not update-manifest.1.json).",
+                                            "GitHub-এ update-manifest.json পাওয়া যায়নি (404)। Attach binaries বক্সে ফাইলের নাম ঠিক 'update-manifest.json' আছে কিনা (update-manifest.1.json নয়) চেক করুন।"
                                         ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextSecondary

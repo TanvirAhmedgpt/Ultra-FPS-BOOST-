@@ -30,6 +30,10 @@ internal data class HudPanelRefs(
     val boostToggleButton: TextView,
     val trimButton: TextView,
     val pingButton: TextView,
+    val dndQuickButton: TextView,
+    val aimQuickButton: TextView,
+    val sensiQuickButton: TextView,
+    val appQuickButton: TextView,
     val minimizeButton: ImageView,
     val hideButton: ImageView,
     val closeButton: ImageView
@@ -41,6 +45,12 @@ internal data class HudBubbleRefs(
     val labelText: TextView,
     val subText: TextView,
     val statusDot: View
+)
+
+internal data class HudEdgeBarRefs(
+    val root: LinearLayout,
+    val background: GradientDrawable,
+    val glowBar: View
 )
 
 internal object FloatingHudViews {
@@ -73,7 +83,11 @@ internal object FloatingHudViews {
         onClosePanelOnly: () -> Unit,
         onToggleBoost: () -> Unit,
         onTrim: () -> Unit,
-        onPing: () -> Unit
+        onPing: () -> Unit,
+        onToggleDnd: () -> Unit,
+        onToggleAim: () -> Unit,
+        onCycleSensi: () -> Unit,
+        onOpenApp: () -> Unit
     ): HudPanelRefs {
         val bg = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
@@ -195,6 +209,38 @@ internal object FloatingHudViews {
             setPadding(0, dp(context, 4), 0, dp(context, 5))
         })
 
+        // Real Game Space Quick-Toggle Deck (DND emergency-safe / Aim / Drag Guide / App)
+        val quickRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(context, 6)
+            }
+        }
+        val dndQuickBtn = actionPill(context, "DND", "#132036", COLOR_TEXT_SECONDARY, 1f, COLOR_TILE_BORDER).apply {
+            setOnClickListener { onToggleDnd() }
+        }
+        val aimQuickBtn = actionPill(context, "AIM", "#132036", COLOR_TEXT_SECONDARY, 1f, COLOR_TILE_BORDER).apply {
+            layoutParams = (layoutParams as LinearLayout.LayoutParams).apply { marginStart = dp(context, 4) }
+            setOnClickListener { onToggleAim() }
+        }
+        val sensiQuickBtn = actionPill(context, "SEN OFF", "#132036", COLOR_TEXT_SECONDARY, 1.15f, COLOR_TILE_BORDER).apply {
+            layoutParams = (layoutParams as LinearLayout.LayoutParams).apply { marginStart = dp(context, 4) }
+            setOnClickListener { onCycleSensi() }
+        }
+        val appQuickBtn = actionPill(context, "APP", "#182742", COLOR_CYAN, 0.9f, COLOR_CYAN).apply {
+            layoutParams = (layoutParams as LinearLayout.LayoutParams).apply { marginStart = dp(context, 4) }
+            setOnClickListener { onOpenApp() }
+        }
+        quickRow.addView(dndQuickBtn)
+        quickRow.addView(aimQuickBtn)
+        quickRow.addView(sensiQuickBtn)
+        quickRow.addView(appQuickBtn)
+        root.addView(quickRow)
+
         // Bottom controls row: Boost ON/OFF + TRIM + PING
         val actionRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -218,6 +264,20 @@ internal object FloatingHudViews {
         actionRow.addView(pingBtn)
         root.addView(actionRow)
 
+        val devCredit = TextView(context).apply {
+            text = "Crafted by Mohammad Tanvir Ahmed"
+            setTextColor(Color.parseColor("#88A9C4E4"))
+            textSize = 8f
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(context, 5)
+            }
+        }
+        root.addView(devCredit)
+
         return HudPanelRefs(
             root = root,
             background = bg,
@@ -234,6 +294,10 @@ internal object FloatingHudViews {
             boostToggleButton = boostToggleBtn,
             trimButton = trimBtn,
             pingButton = pingBtn,
+            dndQuickButton = dndQuickBtn,
+            aimQuickButton = aimQuickBtn,
+            sensiQuickButton = sensiQuickBtn,
+            appQuickButton = appQuickBtn,
             minimizeButton = minBtn,
             hideButton = hideBtn,
             closeButton = closeBtn
@@ -298,6 +362,113 @@ internal object FloatingHudViews {
         return HudBubbleRefs(root, bg, label, sub, dot)
     }
 
+    /**
+     * Sleek Game Space-style vertical side edge handle tucked against the screen edge.
+     * Tap or swipe left to expand the full Gaming HUD.
+     */
+    fun buildGameSpaceEdgeBar(context: Context): HudEdgeBarRefs {
+        val bg = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                Color.parseColor("#DD0C1A33"),
+                Color.parseColor("#DD070C1A")
+            )
+        ).apply {
+            val r = dp(context, 12).toFloat()
+            cornerRadii = floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r)
+            setStroke(dp(context, 1), Color.parseColor(COLOR_CYAN))
+        }
+
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = bg
+            elevation = dp(context, 10).toFloat()
+            setPadding(dp(context, 4), dp(context, 12), dp(context, 3), dp(context, 12))
+            contentDescription = "Open Game Space HUD"
+        }
+
+        val glowBar = View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(context, 4), dp(context, 46))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    Color.parseColor(COLOR_CYAN),
+                    Color.parseColor(COLOR_BLUE),
+                    Color.parseColor(COLOR_PURPLE)
+                )
+            ).apply {
+                cornerRadius = dp(context, 99).toFloat()
+            }
+        }
+        root.addView(glowBar)
+        return HudEdgeBarRefs(root, bg, glowBar)
+    }
+
+    /**
+     * Sleek top Game Space welcome pill that slides down automatically when a game opens.
+     */
+    fun buildGameSpaceWelcomeBanner(
+        context: Context,
+        gameName: String,
+        hzLabel: String,
+        sensiLabel: String
+    ): LinearLayout {
+        val bg = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(
+                Color.parseColor("#F2091428"),
+                Color.parseColor("#F2111D38"),
+                Color.parseColor("#F2091428")
+            )
+        ).apply {
+            cornerRadius = dp(context, 99).toFloat()
+            setStroke(dp(context, 1), Color.parseColor(COLOR_CYAN))
+        }
+
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = bg
+            elevation = dp(context, 12).toFloat()
+            setPadding(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8))
+        }
+
+        val dot = View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(context, 8), dp(context, 8)).apply {
+                marginEnd = dp(context, 8)
+            }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor(COLOR_EMERALD))
+            }
+        }
+
+        val col = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val title = TextView(context).apply {
+            text = "ULTRA FPS GAME SPACE • BOOST ON"
+            setTextColor(Color.parseColor(COLOR_CYAN))
+            textSize = 10.5f
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+            letterSpacing = 0.06f
+        }
+        val sub = TextView(context).apply {
+            text = "$gameName  •  $hzLabel  •  $sensiLabel"
+            setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
+            textSize = 9.5f
+            typeface = Typeface.MONOSPACE
+            maxLines = 1
+        }
+        col.addView(title)
+        col.addView(sub)
+
+        root.addView(dot)
+        root.addView(col)
+        return root
+    }
+
     fun styleBoostButton(button: TextView, context: Context, isActive: Boolean) {
         button.text = if (isActive) "BOOST OFF" else "BOOST ON"
         button.setTextColor(Color.parseColor(if (isActive) COLOR_CRIMSON else COLOR_VOID))
@@ -305,6 +476,22 @@ internal object FloatingHudViews {
             cornerRadius = dp(context, 10).toFloat()
             setColor(Color.parseColor(if (isActive) "#2B1018" else COLOR_CYAN))
             if (isActive) setStroke(dp(context, 1), Color.parseColor(COLOR_CRIMSON))
+        }
+    }
+
+    fun styleQuickToggle(
+        button: TextView,
+        context: Context,
+        label: String,
+        isActive: Boolean,
+        activeHex: String
+    ) {
+        button.text = if (isActive) "$label ON" else label
+        button.setTextColor(Color.parseColor(if (isActive) activeHex else COLOR_TEXT_SECONDARY))
+        button.background = GradientDrawable().apply {
+            cornerRadius = dp(context, 10).toFloat()
+            setColor(Color.parseColor(if (isActive) "#1B2942" else "#132036"))
+            setStroke(dp(context, 1), Color.parseColor(if (isActive) activeHex else COLOR_TILE_BORDER))
         }
     }
 

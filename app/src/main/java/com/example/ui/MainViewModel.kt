@@ -1,9 +1,17 @@
 package com.example.ui
 
 import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.MainActivity
+import com.example.R
 import com.example.UltraFpsApp
 import com.example.data.local.BoostSessionEntity
 import com.example.data.local.DetectedGameEntity
@@ -50,9 +58,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val prefs = container.preferences
     private val monitor = container.telemetryMonitor
     private val boostController = container.boostController
+    private val sensiManager = container.sensiManager
     val sound = container.soundEffects
 
     val boostState: StateFlow<BoostSessionState> = boostController.state
+    val sensiState: StateFlow<com.example.model.SensiRuntimeState> = sensiManager.state
 
     val settings: StateFlow<UserSettings> = prefs.settingsFlow.stateIn(
         viewModelScope,
@@ -68,6 +78,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _deviceProfile = MutableStateFlow(monitor.readDeviceProfile())
     val deviceProfile: StateFlow<DeviceProfile> = _deviceProfile.asStateFlow()
+
+    private val _adaptivePlan = MutableStateFlow(
+        com.example.engine.AdaptivePerformancePlanner.buildPlan(_deviceProfile.value)
+    )
+    val adaptivePlan: StateFlow<com.example.model.AdaptiveTuningPlan> = _adaptivePlan.asStateFlow()
 
     private val _telemetry = MutableStateFlow(monitor.captureTelemetry())
     val telemetry: StateFlow<LiveTelemetry> = _telemetry.asStateFlow()
@@ -148,12 +163,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             settings.collect { s ->
                 sound.updateSettings(s.uiSoundsEnabled, s.bgMusicEnabled)
+                syncGameSpaceWatcher(s.autoStartAssistant)
                 if (!didAutoCheckThisSession && s.updateManifestUrl.startsWith("https://")) {
-                    val elapsed = System.currentTimeMillis() - s.lastUpdateCheckMs
-                    if (elapsed >= ReleaseConfig.UPDATE_CHECK_INTERVAL_MS) {
-                        didAutoCheckThisSession = true
-                        checkForUpdatesInternal(s.updateManifestUrl, showDialogOnNew = true)
-                    }
+                    didAutoCheckThisSession = true
+                    checkForUpdatesInternal(s.updateManifestUrl, showDialogOnNew = true)
                 }
             }
         }
@@ -182,7 +195,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _fpsHistory.value = (_fpsHistory.value + snap.appUiFps).takeLast(24)
                 _ramHistory.value = (_ramHistory.value + snap.ramUsagePercent.toFloat()).takeLast(24)
                 _tempHistory.value = (_tempHistory.value + snap.batteryTempCelsius).takeLast(24)
-                delay(1500L)
+                delay(_adaptivePlan.value.uiTelemetryPollMs)
             }
         }
     }
@@ -190,6 +203,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshPermissions(context: Context = app) {
         _permissions.value = PermissionHelper.getAllPermissionItems(context)
         _compatibilityMatrix.value = StabilityScoreEngine.buildCompatibilityMatrix(context, _deviceProfile.value)
+        sensiManager.refreshStatus()
+        syncGameSpaceWatcher(settings.value.autoStartAssistant)
+    }
+
+    /**
+     * Ensures the silent foreground Game Space watcher is running whenever Auto Game Space
+     * is enabled and Usage Access (or Accessibility) is granted — so launching any game directly
+     * from the home screen automatically triggers Boost + side edge bar.
+     */
+    private fun syncGameSpaceWatcher(autoStartEnabled: Boolean) {
+        val hasWatcherPerm = PermissionHelper.hasUsageStatsAccess(app) ||
+            PermissionHelper.hasAccessibilityServiceEnabled(app)
+        if (autoStartEnabled && hasWatcherPerm) {
+            FloatingAssistantService.startWatcher(app)
+        } else if (!autoStartEnabled &&
+            FloatingAssistantService.isRunning.value &&
+            boostState.value.panelMode == FloatingPanelMode.HIDDEN &&
+            !boostState.value.isBoostActive
+        ) {
+            FloatingAssistantService.stop(app)
+        }
     }
 
     fun openPermission(context: Context, key: PermissionKey) {
@@ -240,6 +274,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 targetGamePackage = game.packageName,
                 targetGameName = game.appName,
                 requestMaxRefreshRate = s.requestMaxRefreshRate,
+                autoDndOnBoost = s.autoDndOnBoost,
                 autoDetectFreeFire = true,
                 initialPanelMode = if (s.autoStartAssistant) FloatingPanelMode.EXPANDED else null
             )
@@ -256,6 +291,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val launched = GameDetector.launchGame(context, game.packageName)
         if (launched) {
             sound.setGameActive(true)
+            if (s.autoApplySensiOnGame && s.sensiPreset != com.example.model.SensiPreset.OFF) {
+                viewModelScope.launch {
+                    sensiManager.applySensiPreset(
+                        preset = s.sensiPreset,
+                        customBoostPct = s.customSensiBoostPct,
+                        targetGamePackage = game.packageName
+                    )
+                }
+            }
             viewModelScope.launch {
                 dao.recordGameLaunch(game.packageName, System.currentTimeMillis())
                 scanGames()
@@ -280,6 +324,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             targetGamePackage = priorityGame?.packageName,
             targetGameName = priorityGame?.appName,
             requestMaxRefreshRate = s.requestMaxRefreshRate,
+            autoDndOnBoost = s.autoDndOnBoost,
             autoDetectFreeFire = s.autoDetectFreeFire
         )
         if (s.autoStartAssistant && PermissionHelper.canDrawOverlays(context)) {
@@ -301,6 +346,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun turnBoostOff(context: Context = app) {
         sound.playClick()
         boostController.turnBoostOff()
+        if (sensiManager.state.value.isAppliedToSystem) {
+            viewModelScope.launch {
+                sensiManager.restoreOriginalSystemSensi()
+            }
+        }
         // Keep panel visible if user has it open; only refresh notification state
         if (FloatingAssistantService.isRunning.value) {
             FloatingAssistantService.sendAction(context, FloatingAssistantService.ACTION_STOP_SERVICE)
@@ -327,6 +377,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 targetGamePackage = priorityGame?.packageName,
                 targetGameName = targetName,
                 requestMaxRefreshRate = settings.value.requestMaxRefreshRate,
+                autoDndOnBoost = settings.value.autoDndOnBoost,
                 autoDetectFreeFire = settings.value.autoDetectFreeFire
             )
             _isBoosted.value = true
@@ -437,7 +488,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setAutoStartAssistant(enabled: Boolean) {
         sound.playClick()
-        viewModelScope.launch { prefs.setAutoStartAssistant(enabled) }
+        viewModelScope.launch {
+            prefs.setAutoStartAssistant(enabled)
+            syncGameSpaceWatcher(enabled)
+        }
     }
 
     fun setShowEdgeHandle(enabled: Boolean) {
@@ -455,9 +509,120 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { prefs.setRequestMaxRefreshRate(enabled) }
     }
 
+    fun setAutoDndOnBoost(enabled: Boolean) {
+        sound.playClick()
+        viewModelScope.launch { prefs.setAutoDndOnBoost(enabled) }
+    }
+
     fun setAutoDetectFreeFire(enabled: Boolean) {
         sound.playClick()
         viewModelScope.launch { prefs.setAutoDetectFreeFire(enabled) }
+    }
+
+    fun setCrosshairEnabled(enabled: Boolean) {
+        sound.playClick()
+        viewModelScope.launch { prefs.setCrosshairEnabled(enabled) }
+    }
+
+    fun setCrosshairStyle(style: com.example.model.CrosshairStyle) {
+        sound.playClick()
+        viewModelScope.launch { prefs.setCrosshairStyle(style) }
+    }
+
+    fun setCrosshairColor(color: com.example.model.CrosshairColor) {
+        sound.playClick()
+        viewModelScope.launch { prefs.setCrosshairColor(color) }
+    }
+
+    fun setDragGuideEnabled(enabled: Boolean) {
+        sound.playClick()
+        viewModelScope.launch { prefs.setDragGuideEnabled(enabled) }
+    }
+
+    fun setDragGuideHeightDp(heightDp: Int) {
+        viewModelScope.launch { prefs.setDragGuideHeightDp(heightDp) }
+    }
+
+    fun setCrosshairScale(scalePercent: Int) {
+        viewModelScope.launch { prefs.setCrosshairScale(scalePercent) }
+    }
+
+    fun setCrosshairAlpha(alphaPercent: Int) {
+        viewModelScope.launch { prefs.setCrosshairAlpha(alphaPercent) }
+    }
+
+    fun setCrosshairOffsetYDp(offsetDp: Int) {
+        viewModelScope.launch { prefs.setCrosshairOffsetYDp(offsetDp) }
+    }
+
+    fun selectSensiPreset(preset: com.example.model.SensiPreset, applyNow: Boolean = false) {
+        sound.playClick()
+        viewModelScope.launch {
+            prefs.setSensiPreset(preset)
+            if (preset == com.example.model.SensiPreset.OFF) {
+                sensiManager.restoreOriginalSystemSensi()
+            } else if (applyNow) {
+                sensiManager.applySensiPreset(preset, preset.defaultBoostPct, boostState.value.activeGamePackage)
+            }
+        }
+    }
+
+    fun setCustomSensiBoostPct(boostPct: Int) {
+        viewModelScope.launch {
+            prefs.setCustomSensiBoostPct(boostPct)
+        }
+    }
+
+    fun setAutoApplySensiOnGame(enabled: Boolean) {
+        sound.playClick()
+        viewModelScope.launch {
+            prefs.setAutoApplySensiOnGame(enabled)
+        }
+    }
+
+    fun applyCurrentSensiNow() {
+        sound.playConfirm()
+        val s = settings.value
+        val targetPreset = if (s.sensiPreset == com.example.model.SensiPreset.OFF) {
+            com.example.model.SensiPreset.FAST_DRAG
+        } else s.sensiPreset
+        viewModelScope.launch {
+            if (s.sensiPreset == com.example.model.SensiPreset.OFF) {
+                prefs.setSensiPreset(targetPreset)
+            }
+            sensiManager.applySensiPreset(
+                preset = targetPreset,
+                customBoostPct = s.customSensiBoostPct.coerceAtLeast(targetPreset.defaultBoostPct),
+                targetGamePackage = boostState.value.activeGamePackage ?: "com.dts.freefireth"
+            )
+        }
+    }
+
+    fun emergencyResetSystemDpi() {
+        sound.playClick()
+        viewModelScope.launch {
+            sensiManager.restoreOriginalSystemSensi(forceResetDensity = true)
+            prefs.setSensiPreset(com.example.model.SensiPreset.OFF)
+        }
+    }
+
+    fun requestOrConnectShizuku() {
+        sound.playClick()
+        sensiManager.requestShizukuPermissionOrOpen()
+    }
+
+    fun refreshShizukuStatus() {
+        sensiManager.refreshStatus()
+    }
+
+    fun openShizukuPlayStore() {
+        sound.playClick()
+        sensiManager.openShizukuPlayStore()
+    }
+
+    fun openShizukuGitHub() {
+        sound.playClick()
+        sensiManager.openShizukuGitHubReleases()
     }
 
     fun saveAndCheckUpdates(manifestUrl: String) {
@@ -501,6 +666,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 // Force-lock old app version whenever a newer release exists
                 _lockedUpdateManifest.value = result.manifest
                 if (showDialogOnNew) _showUpdateDialog.value = true
+                postUpdateAvailableNotification(result.manifest)
             }
             is UpdateCheckState.UpToDate -> {
                 _lockedUpdateManifest.value = null
@@ -508,6 +674,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             else -> {
                 // Keep existing mandatory lock intact if an update was already confirmed
             }
+        }
+    }
+
+    private fun postUpdateAvailableNotification(manifest: UpdateManifest) {
+        if (!PermissionHelper.hasNotificationPermission(app)) return
+        runCatching {
+            val channelId = "ultra_fps_updates_channel"
+            val nm = app.getSystemService(NotificationManager::class.java) ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val channel = NotificationChannel(
+                    channelId,
+                    "App Updates",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Alerts when a mandatory ULTRA FPS update is released"
+                }
+                nm.createNotificationChannel(channel)
+            }
+            val openIntent = PendingIntent.getActivity(
+                app,
+                4200,
+                Intent(app, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                },
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            val notification = NotificationCompat.Builder(app, channelId)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle("ULTRA FPS v${manifest.versionName} Update Required")
+                .setContentText("নতুন ভার্সন এসেছে! পুরোনো অ্যাপ আপডেট করতে ট্যাপ করুন।")
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setContentIntent(openIntent)
+                .build()
+            nm.notify(4201, notification)
         }
     }
 

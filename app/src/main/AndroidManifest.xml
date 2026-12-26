@@ -30,6 +30,15 @@
     <!-- Optional tactile feedback for ULTRA BOOST trigger -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Optional system settings write access (user-granted special access) to request
+         peak_refresh_rate on compatible OEM devices during Boost ON; safely restored on OFF -->
+    <uses-permission
+        android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+
+    <!-- Normal permission to restart silent Game Space game-launch watcher after reboot/update -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- Compliant Android 11+ package visibility for automatic game detection -->
     <queries>
         <!-- Discover launchable apps marked CATEGORY_GAME -->
@@ -58,6 +67,7 @@
         <package android:name="com.HoYoverse.hkrpgoversea" />
         <package android:name="com.levelinfinite.sgameGlobal" />
         <package android:name="com.netease.newspike" />
+        <package android:name="moe.shizuku.privileged.api" />
     </queries>
 
     <application
@@ -93,6 +103,38 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="@string/fgs_special_use_description" />
         </service>
+
+        <receiver
+            android:name=".service.GameSpaceBootReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".service.GameSpaceAccessibilityService"
+            android:enabled="true"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/game_space_accessibility_config" />
+        </service>
+
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

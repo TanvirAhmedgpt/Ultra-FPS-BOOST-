@@ -52,7 +52,10 @@ object UpdateChecker {
                 .build()
             client.newCall(request).execute().use { response ->
                 if (response.code == 404) {
-                    return@withContext UpdateCheckState.NoReleasePublished(ReleaseConfig.GITHUB_RELEASES_URL)
+                    // Fallback: inspect GitHub Releases API in case GitHub auto-renamed the uploaded
+                    // asset (e.g. update-manifest.1.json) when editing a release.
+                    val fallbackResult = tryGitHubApiManifestFallback(trimmed)
+                    return@withContext fallbackResult ?: UpdateCheckState.NoReleasePublished(ReleaseConfig.GITHUB_RELEASES_URL)
                 }
                 if (!response.isSuccessful) {
                     return@withContext UpdateCheckState.Error(
@@ -61,43 +64,7 @@ object UpdateChecker {
                     )
                 }
                 val body = response.body?.string().orEmpty()
-                val json = JSONObject(body)
-                val manifest = UpdateManifest(
-                    packageName = json.optString("packageName").trim(),
-                    versionCode = json.optInt("versionCode", 0),
-                    versionName = json.optString("versionName").trim(),
-                    apkUrl = json.optString("apkUrl").trim(),
-                    sha256 = json.optString("sha256").trim(),
-                    releaseNotes = json.optString("releaseNotes").trim(),
-                    mandatory = json.optBoolean("mandatory", false),
-                    minSupportedVersion = json.optInt("minSupportedVersion", 1),
-                    releaseDate = json.optString("releaseDate").trim()
-                )
-
-                if (manifest.packageName != BuildConfig.APPLICATION_ID) {
-                    return@withContext UpdateCheckState.Error(
-                        messageEn = "Manifest rejected: packageName mismatch (${manifest.packageName}).",
-                        messageBn = "নিরাপত্তার কারণে ভিন্ন packageName প্রত্যাখ্যান করা হয়েছে।"
-                    )
-                }
-
-                if (manifest.versionCode > BuildConfig.VERSION_CODE) {
-                    if (!manifest.apkUrl.startsWith("https://", ignoreCase = true)) {
-                        return@withContext UpdateCheckState.Error(
-                            messageEn = "Rejected insecure non-HTTPS APK download URL.",
-                            messageBn = "অনিরাপদ APK ডাউনলোড লিংক প্রত্যাখ্যান করা হয়েছে।"
-                        )
-                    }
-                    if (!isValidSha256Format(manifest.sha256)) {
-                        return@withContext UpdateCheckState.Error(
-                            messageEn = "Rejected update: invalid or missing 64-char SHA-256 checksum.",
-                            messageBn = "ভুল বা অনুপস্থিত SHA-256 চেকসাম এর কারণে আপডেট বাতিল করা হয়েছে।"
-                        )
-                    }
-                    UpdateCheckState.UpdateAvailable(manifest)
-                } else {
-                    UpdateCheckState.UpToDate(System.currentTimeMillis(), trimmed)
-                }
+                parseAndValidateManifest(body, trimmed)
             }
         } catch (e: Exception) {
             UpdateCheckState.Error(
@@ -105,6 +72,119 @@ object UpdateChecker {
                 messageBn = "GitHub Releases যাচাই করা যায়নি: ইন্টারনেট সংযোগ পরীক্ষা করুন।"
             )
         }
+    }
+
+    /**
+     * Parses a release-manifest JSON payload and validates package identity, HTTPS URL, and SHA-256.
+     */
+    internal fun parseAndValidateManifest(body: String, sourceUrl: String): UpdateCheckState {
+        val json = JSONObject(body)
+        val manifest = UpdateManifest(
+            packageName = json.optString("packageName").trim(),
+            versionCode = json.optInt("versionCode", 0),
+            versionName = json.optString("versionName").trim(),
+            apkUrl = json.optString("apkUrl").trim(),
+            sha256 = json.optString("sha256").trim(),
+            releaseNotes = json.optString("releaseNotes").trim(),
+            mandatory = json.optBoolean("mandatory", false),
+            minSupportedVersion = json.optInt("minSupportedVersion", 1),
+            releaseDate = json.optString("releaseDate").trim()
+        )
+
+        if (manifest.packageName != BuildConfig.APPLICATION_ID) {
+            return UpdateCheckState.Error(
+                messageEn = "Manifest rejected: packageName mismatch (${manifest.packageName}).",
+                messageBn = "নিরাপত্তার কারণে ভিন্ন packageName প্রত্যাখ্যান করা হয়েছে।"
+            )
+        }
+
+        return if (manifest.versionCode > BuildConfig.VERSION_CODE) {
+            if (!manifest.apkUrl.startsWith("https://", ignoreCase = true)) {
+                return UpdateCheckState.Error(
+                    messageEn = "Rejected insecure non-HTTPS APK download URL.",
+                    messageBn = "অনিরাপদ APK ডাউনলোড লিংক প্রত্যাখ্যান করা হয়েছে।"
+                )
+            }
+            if (!isValidSha256Format(manifest.sha256)) {
+                return UpdateCheckState.Error(
+                    messageEn = "Rejected update: invalid or missing 64-char SHA-256 checksum.",
+                    messageBn = "ভুল বা অনুপস্থিত SHA-256 চেকসাম এর কারণে আপডেট বাতিল করা হয়েছে।"
+                )
+            }
+            UpdateCheckState.UpdateAvailable(manifest)
+        } else {
+            UpdateCheckState.UpToDate(System.currentTimeMillis(), sourceUrl)
+        }
+    }
+
+    /**
+     * Extracts the best manifest asset download URL from a GitHub latest-release API JSON payload.
+     * Prefers exact 'update-manifest.json', then falls back to 'update-manifest*.json' (e.g. '.1.json').
+     */
+    internal fun extractManifestAssetUrlFromReleaseJson(releaseJson: String): Pair<String, String>? {
+        val obj = JSONObject(releaseJson)
+        val assets = obj.optJSONArray("assets") ?: return null
+        var exact: Pair<String, String>? = null
+        var renamed: Pair<String, String>? = null
+        for (i in 0 until assets.length()) {
+            val asset = assets.optJSONObject(i) ?: continue
+            val name = asset.optString("name").trim()
+            val url = asset.optString("browser_download_url").trim()
+            if (!url.startsWith("https://", ignoreCase = true)) continue
+            if (name.equals("update-manifest.json", ignoreCase = true)) {
+                exact = name to url
+                break
+            }
+            if (renamed == null &&
+                name.startsWith("update-manifest", ignoreCase = true) &&
+                name.endsWith(".json", ignoreCase = true)
+            ) {
+                renamed = name to url
+            }
+        }
+        return exact ?: renamed
+    }
+
+    private fun tryGitHubApiManifestFallback(originalUrl: String): UpdateCheckState? {
+        if (!originalUrl.contains("github.com/${ReleaseConfig.GITHUB_OWNER}/${ReleaseConfig.GITHUB_REPO_NAME}", ignoreCase = true)) {
+            return null
+        }
+        return runCatching {
+            val apiReq = Request.Builder()
+                .url("${ReleaseConfig.GITHUB_API_BASE}/releases/latest")
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "ULTRA-FPS-Android/${BuildConfig.VERSION_NAME}")
+                .build()
+            val (assetName, assetUrl) = client.newCall(apiReq).execute().use { apiResp ->
+                if (!apiResp.isSuccessful) return@runCatching null
+                val raw = apiResp.body?.string().orEmpty()
+                val tagName = runCatching { JSONObject(raw).optString("tag_name") }.getOrDefault("")
+                val match = extractManifestAssetUrlFromReleaseJson(raw)
+                if (match == null) {
+                    return@runCatching UpdateCheckState.Error(
+                        messageEn = "Release ${tagName.ifBlank { "latest" }} exists, but 'update-manifest.json' asset is missing. Upload update-manifest.json in Attach binaries.",
+                        messageBn = "রিলিজ ${tagName.ifBlank { "latest" }} পাওয়া গেছে, কিন্তু 'update-manifest.json' ফাইলটি নেই। Attach binaries বক্সে আপলোড করুন।"
+                    )
+                }
+                match
+            } ?: return@runCatching null
+
+            // Fetch the discovered HTTPS manifest asset and apply full validation
+            val manifestReq = Request.Builder()
+                .url(assetUrl)
+                .header("Accept", "application/json")
+                .header("User-Agent", "ULTRA-FPS-Android/${BuildConfig.VERSION_NAME}")
+                .build()
+            client.newCall(manifestReq).execute().use { mResp ->
+                if (!mResp.isSuccessful) {
+                    return@runCatching UpdateCheckState.Error(
+                        messageEn = "Found '$assetName' on GitHub Releases, but download failed (HTTP ${mResp.code}).",
+                        messageBn = "GitHub রিলিজে '$assetName' পাওয়া গেছে, তবে পড়া যায়নি (HTTP ${mResp.code})।"
+                    )
+                }
+                parseAndValidateManifest(mResp.body?.string().orEmpty(), assetUrl)
+            }
+        }.getOrNull()
     }
 
     suspend fun downloadAndVerifyApk(

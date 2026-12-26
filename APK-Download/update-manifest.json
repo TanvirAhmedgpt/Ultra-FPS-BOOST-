@@ -1,11 +1,11 @@
 {
   "packageName": "com.aistudio.ultrafps.tnaqvx",
-  "versionCode": 4,
-  "versionName": "1.3.0",
-  "apkUrl": "https://github.com/TanvirAhmedgpt/Ultra-FPS-BOOST-/releases/download/v1.3.0/ULTRA-FPS-v1.3.0-debug.apk",
-  "sha256": "78af4cef80ff99aa27874be2b098b14c08705847abe226417ec235ff455e2829",
-  "releaseNotes": "v1.3.0: Fixed Boost ON/OFF decoupling, redesigned glassmorphism Floating Gaming HUD & draggable saved-position bubble, X/Minimize/Hide/Restore controls, 120/140Hz refresh rate request & power-save diagnosis, Free Fire auto-profile.",
+  "versionCode": 10,
+  "versionName": "1.9.0",
+  "apkUrl": "https://github.com/TanvirAhmedgpt/Ultra-FPS-BOOST-/releases/download/v1.9.0/ULTRA-FPS-v1.9.0-debug.apk",
+  "sha256": "86037cea5123c369a48b177870b72e55183d4b66783b702294b38112e5f",
+  "releaseNotes": "v1.9.0: Real Gaming Sensi & DPI Engine (Balanced / Fast Drag / Ultra Sensi) via Shizuku with automatic DPI & Pointer Speed reset on exit, Instant Accessibility Auto Game Space Watcher + Top Welcome Banner + Edge Handle (works even when ULTRA FPS is closed), 1-tap Non-Shizuku Pointer/DPI shortcuts, and Animated + Illustrated Step-by-Step User Guide.",
   "mandatory": true,
-  "minSupportedVersion": 4,
+  "minSupportedVersion": 10,
   "releaseDate": "2026-12-26"
 }

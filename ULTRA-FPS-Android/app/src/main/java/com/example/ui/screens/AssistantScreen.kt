@@ -93,7 +93,17 @@ fun AssistantScreen(
     onToggleAutoStart: (Boolean) -> Unit,
     onToggleAutoFreeFire: (Boolean) -> Unit,
     onToggleMaxRefresh: (Boolean) -> Unit,
+    onToggleAutoDnd: (Boolean) -> Unit,
+    onToggleCrosshair: (Boolean) -> Unit,
+    onSelectCrosshairStyle: (com.example.model.CrosshairStyle) -> Unit,
+    onSelectCrosshairColor: (com.example.model.CrosshairColor) -> Unit,
+    onToggleDragGuide: (Boolean) -> Unit,
+    onChangeDragGuideHeight: (Int) -> Unit,
+    onChangeCrosshairScale: (Int) -> Unit,
+    onChangeCrosshairAlpha: (Int) -> Unit,
+    onChangeCrosshairOffsetY: (Int) -> Unit,
     onOpenPermissions: () -> Unit,
+    onOpenDeveloper: () -> Unit = {},
     onBack: () -> Unit,
     contentPadding: PaddingValues
 ) {
@@ -406,8 +416,8 @@ fun AssistantScreen(
             item {
                 HudPanel(borderColor = HudBorder) {
                     ToggleRow(
-                        title = localizedText(languageMode, "Auto-Start on Game Launch", "গেম চালু হলে অটো স্টার্ট"),
-                        subtitle = localizedText(languageMode, "Opens HUD automatically when launching from library.", "গেম লাইব্রেরি থেকে চালু করলে অটো ওপেন হয়।"),
+                        title = localizedText(languageMode, "Auto Game Space Mode", "অটো গেম স্পেস মোড"),
+                        subtitle = localizedText(languageMode, "Works even WITHOUT opening ULTRA FPS! Auto-turns Boost ON & slides side edge bar when any game opens (needs Usage Access + Overlay).", "অ্যাপ না খুলেই ফ্রি ফায়ার বা যেকোনো গেমে ঢুকলে অটোমেটিক বুস্ট ও গেম স্পেস বার চলে আসবে (Usage Access + Overlay লাগবে)।"),
                         checked = settings.autoStartAssistant,
                         onCheckedChange = onToggleAutoStart,
                         tag = "assistant_auto_start_switch"
@@ -428,9 +438,291 @@ fun AssistantScreen(
                         onCheckedChange = onToggleMaxRefresh,
                         tag = "assistant_max_hz_switch"
                     )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    ToggleRow(
+                        title = localizedText(languageMode, "Auto DND (Emergency-Safe)", "অটো DND (ইমারজেন্সি-সেফ)"),
+                        subtitle = localizedText(
+                            languageMode,
+                            "OFF by default so you NEVER miss emergency calls. Even when ON, repeat callers & starred contacts still ring. Toggle anytime from the Game Space bar.",
+                            "জরুরি কল মিস না হওয়ার জন্য এটি ডিফল্টভাবে OFF থাকে। ON করলেও বারবার কল ও স্টার্ড কন্টাক্ট রিং হবে। গেম স্পেস বার থেকেও অন/অফ করা যাবে।"
+                        ),
+                        checked = settings.autoDndOnBoost,
+                        onCheckedChange = onToggleAutoDnd,
+                        tag = "assistant_auto_dnd_switch"
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = {
+                            runCatching {
+                                val intent = android.content.Intent("android.settings.ZEN_MODE_PRIORITY_SETTINGS").apply {
+                                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                context.startActivity(intent)
+                            }.onFailure {
+                                onOpenPermissions()
+                            }
+                        },
+                        border = BorderStroke(1.dp, AmberWarm.copy(alpha = 0.7f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AmberWarm),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("assistant_dnd_emergency_settings_button")
+                    ) {
+                        Text(
+                            text = localizedText(
+                                languageMode,
+                                "Configure Emergency Call Exceptions",
+                                "জরুরি কলের অনুমতি সেটিংস দেখুন"
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
+
+            // Free Fire-Only Visual Crosshair + Drag-Head Alignment Guide (100% visual, zero touch/aim injection)
+            item {
+                HudPanel(borderColor = PlasmaPurple.copy(alpha = 0.65f), accentGlow = PlasmaPurple) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = localizedText(
+                                    languageMode,
+                                    "Free Fire Visual Aim & Drag Guide",
+                                    "ফ্রি ফায়ার ভিজ্যুয়াল এইম ও ড্র্যাগ গাইড"
+                                ),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = ElectricCyan
+                            )
+                            Text(
+                                text = localizedText(
+                                    languageMode,
+                                    "Purely visual reticle + upward drag guide shown ONLY in Free Fire. Zero auto-aim or touch hack — 100% safe.",
+                                    "শুধুমাত্র ফ্রি ফায়ারে স্ক্রিনের মাঝে ভিজ্যুয়াল রেটিকেল ও সোজা ড্র্যাগ গাইড দেখায়। কোনো অটো-এইম/হ্যাক নেই।"
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = settings.crosshairEnabled,
+                            onCheckedChange = onToggleCrosshair,
+                            colors = SwitchDefaults.colors(checkedThumbColor = VoidBlack, checkedTrackColor = ElectricCyan),
+                            modifier = Modifier.testTag("assistant_crosshair_switch")
+                        )
+                    }
+                    if (settings.crosshairEnabled) {
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        // Live visual preview box
+                        val previewTint = androidx.compose.ui.graphics.Color(settings.crosshairColor.argb)
+                            .copy(alpha = settings.crosshairAlpha / 100f)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(if (settings.dragGuideEnabled) 128.dp else 74.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(VoidBlack.copy(alpha = 0.9f))
+                                .border(1.dp, HudBorder, RoundedCornerShape(14.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                                val cx = size.width / 2f
+                                val cy = if (settings.dragGuideEnabled) 26.dp.toPx() else size.height / 2f
+                                val s = settings.crosshairScale / 100f
+                                val gap = 4.dp.toPx() * s
+                                val arm = 9.dp.toPx() * s
+
+                                if (settings.dragGuideEnabled) {
+                                    val railStart = cy + 12.dp.toPx() * s
+                                    val railEnd = (railStart + settings.dragGuideHeightDp.dp.toPx() * 0.65f)
+                                        .coerceAtMost(size.height - 8.dp.toPx())
+                                    val wg = 18.dp.toPx() * s
+                                    val wl = 10.dp.toPx() * s
+                                    drawLine(previewTint.copy(alpha = previewTint.alpha * 0.55f), androidx.compose.ui.geometry.Offset(cx - wg - wl, cy), androidx.compose.ui.geometry.Offset(cx - wg, cy), strokeWidth = 1.4.dp.toPx())
+                                    drawLine(previewTint.copy(alpha = previewTint.alpha * 0.55f), androidx.compose.ui.geometry.Offset(cx + wg, cy), androidx.compose.ui.geometry.Offset(cx + wg + wl, cy), strokeWidth = 1.4.dp.toPx())
+                                    drawLine(
+                                        color = previewTint.copy(alpha = previewTint.alpha * 0.65f),
+                                        start = androidx.compose.ui.geometry.Offset(cx, railStart),
+                                        end = androidx.compose.ui.geometry.Offset(cx, railEnd),
+                                        strokeWidth = 1.6.dp.toPx(),
+                                        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                                    )
+                                    drawCircle(previewTint, radius = 2.4.dp.toPx() * s, center = androidx.compose.ui.geometry.Offset(cx, railEnd))
+                                }
+
+                                when (settings.crosshairStyle) {
+                                    com.example.model.CrosshairStyle.DOT -> {
+                                        drawCircle(previewTint, radius = 2.8.dp.toPx() * s, center = androidx.compose.ui.geometry.Offset(cx, cy))
+                                    }
+                                    com.example.model.CrosshairStyle.RING -> {
+                                        drawCircle(previewTint, radius = 8.dp.toPx() * s, center = androidx.compose.ui.geometry.Offset(cx, cy), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                                        drawCircle(previewTint, radius = 2.dp.toPx() * s, center = androidx.compose.ui.geometry.Offset(cx, cy))
+                                    }
+                                    com.example.model.CrosshairStyle.PRECISION -> {
+                                        drawLine(previewTint, androidx.compose.ui.geometry.Offset(cx - gap - arm, cy), androidx.compose.ui.geometry.Offset(cx - gap, cy), strokeWidth = 2.dp.toPx())
+                                        drawLine(previewTint, androidx.compose.ui.geometry.Offset(cx + gap, cy), androidx.compose.ui.geometry.Offset(cx + gap + arm, cy), strokeWidth = 2.dp.toPx())
+                                        drawLine(previewTint, androidx.compose.ui.geometry.Offset(cx, cy + gap), androidx.compose.ui.geometry.Offset(cx, cy + gap + arm), strokeWidth = 2.dp.toPx())
+                                        drawCircle(previewTint, radius = 2.dp.toPx() * s, center = androidx.compose.ui.geometry.Offset(cx, cy))
+                                    }
+                                    com.example.model.CrosshairStyle.CROSS -> {
+                                        drawLine(previewTint, androidx.compose.ui.geometry.Offset(cx - gap - arm, cy), androidx.compose.ui.geometry.Offset(cx - gap, cy), strokeWidth = 2.dp.toPx())
+                                        drawLine(previewTint, androidx.compose.ui.geometry.Offset(cx + gap, cy), androidx.compose.ui.geometry.Offset(cx + gap + arm, cy), strokeWidth = 2.dp.toPx())
+                                        drawLine(previewTint, androidx.compose.ui.geometry.Offset(cx, cy - gap - arm), androidx.compose.ui.geometry.Offset(cx, cy - gap), strokeWidth = 2.dp.toPx())
+                                        drawLine(previewTint, androidx.compose.ui.geometry.Offset(cx, cy + gap), androidx.compose.ui.geometry.Offset(cx, cy + gap + arm), strokeWidth = 2.dp.toPx())
+                                        drawCircle(previewTint, radius = 1.6.dp.toPx() * s, center = androidx.compose.ui.geometry.Offset(cx, cy))
+                                    }
+                                }
+                            }
+                            Text(
+                                text = localizedText(languageMode, "LIVE PREVIEW", "প্রিভিউ"),
+                                fontFamily = JetBrainsMonoFamily,
+                                fontSize = 8.sp,
+                                color = TextSecondary,
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(8.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        ToggleRow(
+                            title = localizedText(languageMode, "Drag-Head Alignment Guide", "ড্র্যাগ-হেড অ্যালাইনমেন্ট গাইড"),
+                            subtitle = localizedText(
+                                languageMode,
+                                "Adds vertical upward drag rail + head-level framing wings below reticle.",
+                                "ক্রসহেয়ারের নিচে সোজা উপরে ড্র্যাগ করার দাগ ও হেড-লেভেল উইংস দেখায়।"
+                            ),
+                            checked = settings.dragGuideEnabled,
+                            onCheckedChange = onToggleDragGuide,
+                            tag = "assistant_drag_guide_switch"
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = localizedText(languageMode, "Reticle Style", "স্টাইল"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            com.example.model.CrosshairStyle.entries.forEach { st ->
+                                val selected = settings.crosshairStyle == st
+                                OutlinedButton(
+                                    onClick = { onSelectCrosshairStyle(st) },
+                                    border = BorderStroke(1.dp, if (selected) ElectricCyan else HudBorder),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = if (selected) ElectricCyan.copy(alpha = 0.2f) else VoidBlack.copy(alpha = 0.3f),
+                                        contentColor = if (selected) ElectricCyan else TextSecondary
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(st.label, fontSize = 10.sp, maxLines = 1, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = localizedText(languageMode, "Reticle Color", "রং"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            com.example.model.CrosshairColor.entries.forEach { col ->
+                                val selected = settings.crosshairColor == col
+                                val tint = androidx.compose.ui.graphics.Color(col.argb)
+                                OutlinedButton(
+                                    onClick = { onSelectCrosshairColor(col) },
+                                    border = BorderStroke(1.dp, if (selected) tint else HudBorder),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = if (selected) tint.copy(alpha = 0.2f) else VoidBlack.copy(alpha = 0.3f),
+                                        contentColor = tint
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(col.label, fontSize = 10.sp, maxLines = 1, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        ReticleSliderRow(
+                            label = localizedText(languageMode, "Size: ${settings.crosshairScale}%", "সাইজ: ${settings.crosshairScale}%"),
+                            value = settings.crosshairScale.toFloat(),
+                            range = 70f..150f,
+                            onChange = { onChangeCrosshairScale(it.toInt()) }
+                        )
+                        ReticleSliderRow(
+                            label = localizedText(languageMode, "Opacity: ${settings.crosshairAlpha}%", "স্বচ্ছতা: ${settings.crosshairAlpha}%"),
+                            value = settings.crosshairAlpha.toFloat(),
+                            range = 35f..100f,
+                            onChange = { onChangeCrosshairAlpha(it.toInt()) }
+                        )
+                        if (settings.dragGuideEnabled) {
+                            ReticleSliderRow(
+                                label = localizedText(languageMode, "Drag Rail Length: ${settings.dragGuideHeightDp}dp", "ড্র্যাগ রেইল দৈর্ঘ্য: ${settings.dragGuideHeightDp}dp"),
+                                value = settings.dragGuideHeightDp.toFloat(),
+                                range = 48f..140f,
+                                onChange = { onChangeDragGuideHeight(it.toInt()) }
+                            )
+                        }
+                        ReticleSliderRow(
+                            label = localizedText(languageMode, "Vertical Offset (Y): ${settings.crosshairOffsetYDp}dp", "উপরে-নিচে (Y): ${settings.crosshairOffsetYDp}dp"),
+                            value = settings.crosshairOffsetYDp.toFloat(),
+                            range = -30f..30f,
+                            onChange = { onChangeCrosshairOffsetY(it.toInt()) }
+                        )
+                    }
+                }
+            }
+
+            item {
+                com.example.ui.components.DeveloperCompactTouchStrip(
+                    languageMode = languageMode,
+                    sourceTag = "Floating HUD",
+                    onOpenProfile = onOpenDeveloper
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun ReticleSliderRow(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onChange: (Float) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = label,
+            fontFamily = JetBrainsMonoFamily,
+            style = MaterialTheme.typography.labelSmall,
+            color = TextSecondary
+        )
+        androidx.compose.material3.Slider(
+            value = value,
+            onValueChange = onChange,
+            valueRange = range,
+            colors = androidx.compose.material3.SliderDefaults.colors(
+                thumbColor = ElectricCyan,
+                activeTrackColor = ElectricCyan,
+                inactiveTrackColor = HudBorder
+            ),
+            modifier = Modifier.height(34.dp)
+        )
     }
 }
 

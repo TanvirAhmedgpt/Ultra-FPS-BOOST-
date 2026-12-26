@@ -10,10 +10,12 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.os.Process
+import android.text.TextUtils
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import com.example.model.PermissionItem
 import com.example.model.PermissionKey
+import com.example.service.GameSpaceAccessibilityService
 
 object PermissionHelper {
 
@@ -73,12 +75,42 @@ object PermissionHelper {
         }
     }
 
+    fun canWriteSystemSettings(context: Context): Boolean {
+        return try {
+            Settings.System.canWrite(context)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun canRequestPackageInstalls(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             context.packageManager.canRequestPackageInstalls()
         } else {
             true
         }
+    }
+
+    fun hasAccessibilityServiceEnabled(context: Context): Boolean {
+        return runCatching {
+            val expectedComponent = "${context.packageName}/${GameSpaceAccessibilityService::class.java.name}"
+            val expectedShort = "${context.packageName}/.service.GameSpaceAccessibilityService"
+            val enabledServices = Settings.Secure.getString(
+                context.contentResolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ) ?: return false
+            val splitter = TextUtils.SimpleStringSplitter(':')
+            splitter.setString(enabledServices)
+            while (splitter.hasNext()) {
+                val component = splitter.next()
+                if (component.equals(expectedComponent, ignoreCase = true) ||
+                    component.equals(expectedShort, ignoreCase = true)
+                ) {
+                    return true
+                }
+            }
+            false
+        }.getOrDefault(false)
     }
 
     fun getAllPermissionItems(context: Context): List<PermissionItem> {
@@ -102,6 +134,15 @@ object PermissionHelper {
                 isRequired = true
             ),
             PermissionItem(
+                key = PermissionKey.ACCESSIBILITY,
+                titleEn = "Instant Game Space Watcher",
+                titleBn = "অটো গেম স্পেস ওয়াচার (Accessibility)",
+                descEn = "Recommended: starts Game Space & Sensi instantly when opening any game directly from home screen, even if ULTRA FPS is closed.",
+                descBn = "রেকমেন্ডেড: অ্যাপ বন্ধ থাকলেও বা হোম স্ক্রিন থেকে সরাসরি গেম খুললে ~০.১ সেকেন্ডে অটো গেম স্পেস ও সেন্সি চালু করে।",
+                isGranted = hasAccessibilityServiceEnabled(context),
+                isRequired = false
+            ),
+            PermissionItem(
                 key = PermissionKey.NOTIFICATIONS,
                 titleEn = "Notifications",
                 titleBn = "নোটিফিকেশন অনুমতি",
@@ -123,10 +164,19 @@ object PermissionHelper {
             PermissionItem(
                 key = PermissionKey.DND_ACCESS,
                 titleEn = "Do Not Disturb Access",
-                titleBn = "ডু নট ডিস্টার্ব অ্যাক্সেস (ঐচ্ছিক)",
-                descEn = "Optional check to help you silence calls/alerts during ranked matches.",
-                descBn = "র‍্যাংকড ম্যাচে কল বা নোটিফিকেশন সাইলেন্ট রাখতে সহায়ক (ঐচ্ছিক)।",
+                titleBn = "ডু নট ডিস্টার্ব অ্যাক্সেস (অটো DND)",
+                descEn = "Lets the single Boost ON switch silence calls & notifications automatically and restore them on OFF.",
+                descBn = "এক সুইচে Boost ON করলে অটোমেটিক কল ও নোটিফিকেশন সাইলেন্ট করে এবং OFF করলে আগের অবস্থায় ফিরিয়ে দেয়।",
                 isGranted = hasDndPolicyAccess(context),
+                isRequired = false
+            ),
+            PermissionItem(
+                key = PermissionKey.WRITE_SETTINGS,
+                titleEn = "Modify System Settings (Refresh Rate)",
+                titleBn = "সিস্টেম সেটিংস (রিফ্রেশ রেট অনুরোধ)",
+                descEn = "Optional: lets Boost ON request peak_refresh_rate on supported phones and restore it safely on OFF.",
+                descBn = "ঐচ্ছিক: সমর্থিত ফোনে Boost ON করলে হাই রিফ্রেশ রেট সেট করার চেষ্টা করে এবং OFF করলে ফিরিয়ে আনে।",
+                isGranted = canWriteSystemSettings(context),
                 isRequired = false
             ),
             PermissionItem(
@@ -149,6 +199,7 @@ object PermissionHelper {
                 Uri.parse("package:${context.packageName}")
             )
             PermissionKey.USAGE_ACCESS -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+            PermissionKey.ACCESSIBILITY -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             PermissionKey.NOTIFICATIONS -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
                     putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
@@ -163,6 +214,10 @@ object PermissionHelper {
                 Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS
             )
             PermissionKey.DND_ACCESS -> Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+            PermissionKey.WRITE_SETTINGS -> Intent(
+                Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                Uri.parse("package:${context.packageName}")
+            )
             PermissionKey.INSTALL_PACKAGES -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 Intent(
                     Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -181,6 +236,58 @@ object PermissionHelper {
                 Uri.parse("package:${context.packageName}")
             ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
             runCatching { context.startActivity(fallback) }
+        }
+    }
+
+    fun openDisplaySettings(context: Context) {
+        val intent = Intent(Settings.ACTION_DISPLAY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }.onFailure {
+            runCatching {
+                context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+    }
+
+    fun openBatterySaverSettings(context: Context) {
+        val intent = Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }.onFailure {
+            runCatching {
+                context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+    }
+
+    fun openAppDetailsSettings(context: Context, packageName: String) {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:$packageName")
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
+    }
+
+    fun openDeveloperOptions(context: Context) {
+        val intent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }.onFailure {
+            runCatching {
+                context.startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.onFailure {
+                runCatching {
+                    context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }
+        }
+    }
+
+    fun openPointerSpeedSettings(context: Context) {
+        val intent = Intent("android.settings.POINTER_SPEED")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }.onFailure {
+            runCatching {
+                context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.onFailure {
+                openDeveloperOptions(context)
+            }
         }
     }
 
