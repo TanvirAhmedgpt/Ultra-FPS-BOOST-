@@ -1,0 +1,11 @@
+{
+  "packageName": "com.aistudio.ultrafps.tnaqvx",
+  "versionCode": 3,
+  "versionName": "1.2.0",
+  "apkUrl": "https://github.com/TanvirAhmedgpt/Ultra-FPS-BOOST-/releases/download/v1.2.0/ULTRA-FPS-v1.2.0-debug.apk",
+  "sha256": "2b534afd419dab0a0c2fed54dd1a8401a8bdc557c16a4c09adfd54a976b238dd",
+  "releaseNotes": "Mandatory update enforcement, full-screen force update lock, live readiness score, thermal HUD alerts, and Owner Release Hub.",
+  "mandatory": true,
+  "minSupportedVersion": 3,
+  "releaseDate": "2026-12-26"
+}

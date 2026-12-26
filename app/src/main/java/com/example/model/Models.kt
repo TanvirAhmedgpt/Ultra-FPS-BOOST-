@@ -166,7 +166,7 @@ object ReleaseConfig {
     const val GITHUB_RELEASES_URL = "$GITHUB_REPO_URL/releases"
     const val GITHUB_API_BASE = "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO_NAME"
     const val DEFAULT_MANIFEST_URL = "$GITHUB_REPO_URL/releases/latest/download/update-manifest.json"
-    const val UPDATE_CHECK_INTERVAL_MS = 12L * 60L * 60L * 1000L
+    const val UPDATE_CHECK_INTERVAL_MS = 60L * 1000L
 }
 
 data class GitHubReleaseItem(

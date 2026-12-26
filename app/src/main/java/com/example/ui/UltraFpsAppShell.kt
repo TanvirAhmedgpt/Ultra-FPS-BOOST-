@@ -100,6 +100,7 @@ fun UltraFpsAppShell(viewModel: MainViewModel) {
     val boostHistory by viewModel.boostHistory.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val showUpdateDialog by viewModel.showUpdateDialog.collectAsStateWithLifecycle()
+    val lockedUpdateManifest by viewModel.lockedUpdateManifest.collectAsStateWithLifecycle()
     val isProbingPing by viewModel.isProbingPing.collectAsStateWithLifecycle()
     val stability by viewModel.stability.collectAsStateWithLifecycle()
     val compatibilityMatrix by viewModel.compatibilityMatrix.collectAsStateWithLifecycle()
@@ -116,6 +117,7 @@ fun UltraFpsAppShell(viewModel: MainViewModel) {
                     viewModel.sound.setAppForeground(true)
                     viewModel.sound.setGameActive(false)
                     viewModel.refreshPermissions(context)
+                    viewModel.checkForUpdatesOnResume()
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     viewModel.sound.setAppForeground(false)
@@ -273,46 +275,14 @@ fun UltraFpsAppShell(viewModel: MainViewModel) {
                 }
             }
 
-            val availableUpdate = updateState as? com.example.model.UpdateCheckState.UpdateAvailable
-            if (showUpdateDialog && availableUpdate != null) {
-                androidx.compose.material3.AlertDialog(
-                    onDismissRequest = {
-                        if (!availableUpdate.manifest.mandatory) viewModel.dismissUpdateDialog()
-                    },
-                    containerColor = HudCardElevated,
-                    title = {
-                        Text("Update Available • v${availableUpdate.manifest.versionName}", color = ElectricCyan)
-                    },
-                    text = {
-                        Text(
-                            text = availableUpdate.manifest.releaseNotes.ifBlank {
-                                "A new verified ULTRA FPS update is available on GitHub Releases."
-                            },
-                            color = com.example.ui.theme.TextPrimary
-                        )
-                    },
-                    confirmButton = {
-                        androidx.compose.material3.Button(
-                            onClick = {
-                                viewModel.dismissUpdateDialog()
-                                navigateToScreen(AppRoutes.UPDATES)
-                                viewModel.downloadUpdate(availableUpdate.manifest)
-                            },
-                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                                containerColor = ElectricCyan,
-                                contentColor = VoidBlack
-                            )
-                        ) {
-                            Text("UPDATE NOW")
-                        }
-                    },
-                    dismissButton = if (!availableUpdate.manifest.mandatory) {
-                        {
-                            androidx.compose.material3.TextButton(onClick = { viewModel.dismissUpdateDialog() }) {
-                                Text("LATER", color = TextSecondary)
-                            }
-                        }
-                    } else null
+            val forcedManifest = lockedUpdateManifest
+            if (forcedManifest != null) {
+                com.example.ui.screens.ForceUpdateLockScreen(
+                    updateState = updateState,
+                    lockedManifest = forcedManifest,
+                    onDownloadUpdate = { manifest -> viewModel.downloadUpdate(manifest) },
+                    onInstallUpdate = { path -> viewModel.installDownloadedUpdate(context, path) },
+                    onRetryCheck = { viewModel.checkForUpdates() }
                 )
             }
         }

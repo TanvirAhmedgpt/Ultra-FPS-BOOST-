@@ -15,7 +15,7 @@ on:
       mandatory:
         description: "Mark update as mandatory (true/false)"
         required: false
-        default: "false"
+        default: "true"
 
 permissions:
   contents: write
@@ -108,7 +108,7 @@ jobs:
           TAG_NAME: ${{ steps.verify_apk.outputs.tag_name }}
           SHA256: ${{ steps.verify_apk.outputs.sha256 }}
           NOTES: ${{ github.event.inputs.release_notes || 'ULTRA FPS verified release build.' }}
-          MANDATORY: ${{ github.event.inputs.mandatory || 'false' }}
+          MANDATORY: ${{ github.event.inputs.mandatory || 'true' }}
         run: |
           RELEASE_DATE=$(date -u +%Y-%m-%d)
           APK_URL="https://github.com/${{ github.repository }}/releases/download/${TAG_NAME}/ultra-fps.apk"
@@ -121,7 +121,7 @@ jobs:
             --arg sha256 "$SHA256" \
             --arg releaseNotes "$NOTES" \
             --argjson mandatory "$MANDATORY" \
-            --argjson minSupportedVersion 1 \
+            --argjson minSupportedVersion "$VER_CODE" \
             --arg releaseDate "$RELEASE_DATE" \
             '{
               packageName: $packageName,

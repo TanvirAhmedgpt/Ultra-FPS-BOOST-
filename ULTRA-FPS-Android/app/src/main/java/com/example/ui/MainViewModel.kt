@@ -102,7 +102,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _showUpdateDialog = MutableStateFlow(false)
     val showUpdateDialog: StateFlow<Boolean> = _showUpdateDialog.asStateFlow()
 
+    // Non-null whenever a newer release is confirmed — blocks entire old app UI until updated
+    private val _lockedUpdateManifest = MutableStateFlow<UpdateManifest?>(null)
+    val lockedUpdateManifest: StateFlow<UpdateManifest?> = _lockedUpdateManifest.asStateFlow()
+
     private var didAutoCheckThisSession = false
+    private var lastAutoCheckAttemptMs = 0L
 
     private val _isProbingPing = MutableStateFlow(false)
     val isProbingPing: StateFlow<Boolean> = _isProbingPing.asStateFlow()
@@ -343,13 +348,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun checkForUpdatesOnResume() {
+        val url = settings.value.updateManifestUrl
+        if (!url.startsWith("https://")) return
+        if (_updateState.value is UpdateCheckState.Downloading ||
+            _updateState.value is UpdateCheckState.ReadyToInstall
+        ) return
+        val now = System.currentTimeMillis()
+        if (now - lastAutoCheckAttemptMs < ReleaseConfig.UPDATE_CHECK_INTERVAL_MS) return
+        lastAutoCheckAttemptMs = now
+        viewModelScope.launch {
+            checkForUpdatesInternal(url, showDialogOnNew = true)
+        }
+    }
+
     private suspend fun checkForUpdatesInternal(url: String, showDialogOnNew: Boolean) {
         _updateState.value = UpdateCheckState.Checking
         val result = UpdateChecker.checkForUpdates(url)
         _updateState.value = result
-        prefs.setLastUpdateCheckMs(System.currentTimeMillis())
-        if (showDialogOnNew && result is UpdateCheckState.UpdateAvailable) {
-            _showUpdateDialog.value = true
+        lastAutoCheckAttemptMs = System.currentTimeMillis()
+        prefs.setLastUpdateCheckMs(lastAutoCheckAttemptMs)
+        when (result) {
+            is UpdateCheckState.UpdateAvailable -> {
+                // Force-lock old app version whenever a newer release exists
+                _lockedUpdateManifest.value = result.manifest
+                if (showDialogOnNew) _showUpdateDialog.value = true
+            }
+            is UpdateCheckState.UpToDate -> {
+                _lockedUpdateManifest.value = null
+            }
+            else -> {
+                // Keep existing mandatory lock intact if an update was already confirmed
+            }
         }
     }
 
