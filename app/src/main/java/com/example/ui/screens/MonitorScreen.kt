@@ -63,6 +63,7 @@ fun MonitorScreen(
     languageMode: LanguageMode,
     profile: DeviceProfile,
     telemetry: LiveTelemetry,
+    refreshDiagnostic: com.example.model.RefreshRateDiagnostic,
     fpsHistory: List<Float>,
     ramHistory: List<Float>,
     tempHistory: List<Float>,
@@ -101,6 +102,13 @@ fun MonitorScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item {
+                com.example.ui.components.RefreshRateDiagnosticCard(
+                    languageMode = languageMode,
+                    diag = refreshDiagnostic
+                )
+            }
+
             // Choreographer App UI Frame Rate & Pacing
             item {
                 HudPanel(borderColor = ElectricCyan.copy(alpha = 0.6f), accentGlow = ElectricCyan) {

@@ -9,24 +9,24 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.View
 import android.view.WindowManager
-import android.widget.LinearLayout
-import android.widget.TextView
+import android.view.animation.DecelerateInterpolator
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.UltraFpsApp
+import com.example.engine.BoostController
 import com.example.engine.DeviceTelemetryMonitor
 import com.example.engine.GameDetector
 import com.example.engine.PermissionHelper
+import com.example.model.FloatingPanelMode
+import com.example.model.ThermalLevel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,45 +36,65 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.Locale
+import kotlin.math.abs
 
+/**
+ * Foreground overlay service providing the redesigned ULTRA FPS Floating Gaming HUD.
+ *
+ * KEY BEHAVIOR:
+ * - X button closes ONLY the visible panel. Boost and this background service KEEP RUNNING.
+ * - Minimize turns the panel into a draggable circular bubble with saved position.
+ * - Tapping the bubble reopens the full Gaming HUD panel.
+ * - Hide completely hides panel & bubble WITHOUT stopping Boost or background monitoring.
+ * - Only ACTION_STOP_SERVICE explicitly shuts down the service.
+ */
 class FloatingAssistantService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var windowManager: WindowManager? = null
     private var telemetryMonitor: DeviceTelemetryMonitor? = null
+    private var boostController: BoostController? = null
 
-    private var panelView: View? = null
-    private var edgeHandleView: View? = null
+    private var panelRefs: HudPanelRefs? = null
+    private var bubbleRefs: HudBubbleRefs? = null
     private var panelParams: WindowManager.LayoutParams? = null
-    private var handleParams: WindowManager.LayoutParams? = null
-
-    private var statusTextView: TextView? = null
-    private var ramTextView: TextView? = null
-    private var tempTextView: TextView? = null
-    private var hzTextView: TextView? = null
-    private var thermalTextView: TextView? = null
-    private var pingTextView: TextView? = null
-    private var panelBackground: GradientDrawable? = null
-    private var latestPingText: String = "--"
+    private var bubbleParams: WindowManager.LayoutParams? = null
 
     private var monitorJob: Job? = null
-    private var showEdgeHandleWhenMinimized: Boolean = true
-    private var activeGameName: String = "Standby"
+    private var latestPingText: String = "-- ms"
     private var trackedPackages: Set<String> = emptySet()
+
+    private var savedBubbleX: Int = -1
+    private var savedBubbleY: Int = -1
+    private var savedPanelX: Int = -1
+    private var savedPanelY: Int = -1
+    private var autoDetectFreeFire: Boolean = true
+    private var requestMaxRefreshRate: Boolean = true
+    private var positionsLoaded: Boolean = false
 
     companion object {
         const val CHANNEL_ID = "ultra_fps_assistant_channel"
         const val NOTIFICATION_ID = 4102
 
         const val ACTION_START = "com.example.action.START_ASSISTANT"
-        const val ACTION_STOP = "com.example.action.STOP_ASSISTANT"
-        const val ACTION_MINIMIZE = "com.example.action.MINIMIZE_ASSISTANT"
-        const val ACTION_RESTORE = "com.example.action.RESTORE_ASSISTANT"
+        const val ACTION_EXPAND = "com.example.action.EXPAND_ASSISTANT"
+        const val ACTION_MINIMIZE_BUBBLE = "com.example.action.MINIMIZE_ASSISTANT"
+        const val ACTION_HIDE_PANEL = "com.example.action.HIDE_ASSISTANT"
+        const val ACTION_RESTORE_PANEL = "com.example.action.RESTORE_ASSISTANT"
+        const val ACTION_TOGGLE_BOOST = "com.example.action.TOGGLE_BOOST"
+        const val ACTION_RESET_POSITION = "com.example.action.RESET_HUD_POSITION"
+        const val ACTION_STOP_SERVICE = "com.example.action.STOP_ASSISTANT"
+
         const val EXTRA_GAME_NAME = "extra_game_name"
-        const val EXTRA_SHOW_EDGE_HANDLE = "extra_show_edge_handle"
-        const val EXTRA_START_EXPANDED = "extra_start_expanded"
+        const val EXTRA_GAME_PACKAGE = "extra_game_package"
+        const val EXTRA_PANEL_MODE = "extra_panel_mode"
+        const val EXTRA_ACTIVATE_BOOST = "extra_activate_boost"
+
+        private const val FRAME_CONSUMER_ID = "floating_hud_service"
 
         private val _isRunning = MutableStateFlow(false)
         val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
@@ -87,73 +107,186 @@ class FloatingAssistantService : Service() {
 
         fun start(
             context: Context,
-            gameName: String = "ULTRA FPS Ready",
-            showEdgeHandle: Boolean = true,
-            startExpanded: Boolean = true
+            gameName: String? = null,
+            gamePackage: String? = null,
+            panelMode: FloatingPanelMode = FloatingPanelMode.EXPANDED,
+            activateBoost: Boolean = false
         ) {
             val intent = Intent(context, FloatingAssistantService::class.java).apply {
                 action = ACTION_START
-                putExtra(EXTRA_GAME_NAME, gameName)
-                putExtra(EXTRA_SHOW_EDGE_HANDLE, showEdgeHandle)
-                putExtra(EXTRA_START_EXPANDED, startExpanded)
+                if (gameName != null) putExtra(EXTRA_GAME_NAME, gameName)
+                if (gamePackage != null) putExtra(EXTRA_GAME_PACKAGE, gamePackage)
+                putExtra(EXTRA_PANEL_MODE, panelMode.name)
+                putExtra(EXTRA_ACTIVATE_BOOST, activateBoost)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+            dispatchServiceIntent(context, intent, startAsForeground = !_isRunning.value)
+        }
+
+        fun sendAction(context: Context, action: String) {
+            if (!_isRunning.value && action != ACTION_START) {
+                if (action == ACTION_EXPAND || action == ACTION_RESTORE_PANEL) {
+                    start(context, panelMode = FloatingPanelMode.EXPANDED)
+                } else if (action == ACTION_MINIMIZE_BUBBLE) {
+                    start(context, panelMode = FloatingPanelMode.MINIMIZED_BUBBLE)
+                }
+                return
             }
+            val intent = Intent(context, FloatingAssistantService::class.java).apply {
+                this.action = action
+            }
+            dispatchServiceIntent(context, intent, startAsForeground = false)
         }
 
         fun stop(context: Context) {
-            context.startService(
-                Intent(context, FloatingAssistantService::class.java).apply {
-                    action = ACTION_STOP
+            if (!_isRunning.value) return
+            val intent = Intent(context, FloatingAssistantService::class.java).apply {
+                action = ACTION_STOP_SERVICE
+            }
+            runCatching { context.startService(intent) }
+        }
+
+        private fun dispatchServiceIntent(context: Context, intent: Intent, startAsForeground: Boolean) {
+            runCatching {
+                if (startAsForeground && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
                 }
-            )
+            }
         }
     }
 
     override fun onCreate() {
         super.onCreate()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        telemetryMonitor = (application as UltraFpsApp).container.telemetryMonitor
+        val container = (application as UltraFpsApp).container
+        telemetryMonitor = container.telemetryMonitor
+        boostController = container.boostController
         trackedPackages = GameDetector.getKnownGamePackages()
         createNotificationChannel()
+
+        scope.launch {
+            val s = container.preferences.settingsFlow.first()
+            savedBubbleX = s.bubbleX
+            savedBubbleY = s.bubbleY
+            savedPanelX = s.panelX
+            savedPanelY = s.panelY
+            autoDetectFreeFire = s.autoDetectFreeFire
+            requestMaxRefreshRate = s.requestMaxRefreshRate
+            positionsLoaded = true
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Always ensure foreground notification is up immediately to avoid ANR / crash
+        startForeground(NOTIFICATION_ID, buildNotification())
+
+        val appContainer = (application as UltraFpsApp).container
+        val prefs = appContainer.preferences
+
+        // Keep preferences fresh without spawning duplicate loops
+        scope.launch {
+            val s = prefs.settingsFlow.first()
+            autoDetectFreeFire = s.autoDetectFreeFire
+            requestMaxRefreshRate = s.requestMaxRefreshRate
+            if (!positionsLoaded) {
+                savedBubbleX = s.bubbleX
+                savedBubbleY = s.bubbleY
+                savedPanelX = s.panelX
+                savedPanelY = s.panelY
+                positionsLoaded = true
+            }
+        }
+
         when (intent?.action) {
-            ACTION_STOP -> {
+            ACTION_STOP_SERVICE -> {
+                boostController?.setPanelMode(FloatingPanelMode.HIDDEN)
                 stopSelf()
                 return START_NOT_STICKY
             }
-            ACTION_MINIMIZE -> {
-                minimizePanel()
+            ACTION_MINIMIZE_BUBBLE -> {
+                showBubble()
+                updateNotification()
                 return START_STICKY
             }
-            ACTION_RESTORE -> {
-                restorePanel()
+            ACTION_HIDE_PANEL -> {
+                hideAllOverlayViewsKeepServiceAlive(showHintToast = false)
+                updateNotification()
+                return START_STICKY
+            }
+            ACTION_EXPAND, ACTION_RESTORE_PANEL -> {
+                showExpandedPanel()
+                updateNotification()
+                return START_STICKY
+            }
+            ACTION_TOGGLE_BOOST -> {
+                toggleBoostState()
+                updateNotification()
+                return START_STICKY
+            }
+            ACTION_RESET_POSITION -> {
+                savedBubbleX = -1
+                savedBubbleY = -1
+                savedPanelX = -1
+                savedPanelY = -1
+                scope.launch { prefs.resetFloatingPositions() }
+                if (panelRefs != null) {
+                    panelParams?.let { p ->
+                        p.x = defaultPanelX()
+                        p.y = defaultPanelY()
+                        runCatching { windowManager?.updateViewLayout(panelRefs?.root, p) }
+                    }
+                }
+                if (bubbleRefs != null) {
+                    bubbleParams?.let { b ->
+                        b.x = defaultBubbleX()
+                        b.y = defaultBubbleY()
+                        runCatching { windowManager?.updateViewLayout(bubbleRefs?.root, b) }
+                    }
+                }
+                Toast.makeText(this, "HUD position reset", Toast.LENGTH_SHORT).show()
                 return START_STICKY
             }
         }
 
-        activeGameName = intent?.getStringExtra(EXTRA_GAME_NAME) ?: activeGameName
-        showEdgeHandleWhenMinimized = intent?.getBooleanExtra(EXTRA_SHOW_EDGE_HANDLE, true) ?: true
-        val startExpanded = intent?.getBooleanExtra(EXTRA_START_EXPANDED, true) ?: true
+        val gameName = intent?.getStringExtra(EXTRA_GAME_NAME)
+        val gamePkg = intent?.getStringExtra(EXTRA_GAME_PACKAGE)
+        val activateBoost = intent?.getBooleanExtra(EXTRA_ACTIVATE_BOOST, false) ?: false
+        val desiredMode = intent?.getStringExtra(EXTRA_PANEL_MODE)?.let {
+            runCatching { FloatingPanelMode.valueOf(it) }.getOrNull()
+        } ?: FloatingPanelMode.EXPANDED
 
-        startForeground(NOTIFICATION_ID, buildNotification())
-
-        if (!PermissionHelper.canDrawOverlays(this)) {
-            stopSelf()
-            return START_NOT_STICKY
+        if (activateBoost || (gamePkg != null && GameDetector.isFreeFirePackage(gamePkg))) {
+            boostController?.turnBoostOn(
+                targetGamePackage = gamePkg,
+                targetGameName = gameName,
+                requestMaxRefreshRate = requestMaxRefreshRate,
+                autoDetectFreeFire = autoDetectFreeFire,
+                initialPanelMode = desiredMode
+            )
+        } else {
+            boostController?.setPanelMode(desiredMode)
         }
 
         _isRunning.value = true
-        if (startExpanded) {
-            showExpandedPanel()
-        } else {
-            minimizePanel()
+        boostController?.setOverlayServiceActive(true)
+        telemetryMonitor?.startFrameMonitoring(FRAME_CONSUMER_ID)
+
+        if (!PermissionHelper.canDrawOverlays(this)) {
+            // Keep Boost & background monitoring running even if overlay isn't granted!
+            boostController?.setPanelMode(FloatingPanelMode.HIDDEN)
+            updateNotification()
+            startTelemetryLoop()
+            return START_STICKY
         }
+
+        when (desiredMode) {
+            FloatingPanelMode.EXPANDED -> showExpandedPanel()
+            FloatingPanelMode.MINIMIZED_BUBBLE -> showBubble()
+            FloatingPanelMode.HIDDEN -> hideAllOverlayViewsKeepServiceAlive(showHintToast = false)
+        }
+
+        updateNotification()
         startTelemetryLoop()
         return START_STICKY
     }
@@ -167,295 +300,371 @@ class FloatingAssistantService : Service() {
         }
     }
 
-    private fun dp(value: Int): Int = TypedValue.applyDimension(
-        TypedValue.COMPLEX_UNIT_DIP,
-        value.toFloat(),
-        resources.displayMetrics
-    ).toInt()
+    private fun dp(value: Int): Int = FloatingHudViews.dp(this, value)
+
+    private fun screenWidth(): Int = resources.displayMetrics.widthPixels.coerceAtLeast(320)
+    private fun screenHeight(): Int = resources.displayMetrics.heightPixels.coerceAtLeast(480)
+
+    private fun defaultPanelX(): Int = (screenWidth() - dp(244)).coerceAtLeast(dp(8))
+    private fun defaultPanelY(): Int = dp(110)
+
+    private fun defaultBubbleX(): Int = (screenWidth() - dp(68)).coerceAtLeast(dp(8))
+    private fun defaultBubbleY(): Int = (screenHeight() / 3).coerceAtLeast(dp(80))
+
+    private fun applyRefreshRatePreference(params: WindowManager.LayoutParams) {
+        val wantMax = (boostController?.state?.value?.isBoostActive == true) && requestMaxRefreshRate
+        if (wantMax) {
+            val best = telemetryMonitor?.getHighestRefreshRateMode()
+            if (best != null) {
+                params.preferredDisplayModeId = best.modeId
+                params.preferredRefreshRate = best.refreshRate
+            } else {
+                params.preferredRefreshRate = telemetryMonitor?.getSupportedRefreshRates()?.maxOrNull() ?: 60f
+            }
+        } else {
+            params.preferredDisplayModeId = 0
+            params.preferredRefreshRate = 0f
+        }
+    }
 
     private fun showExpandedPanel() {
-        removeViewSafe(edgeHandleView)
-        edgeHandleView = null
-        _isMinimized.value = false
+        if (!PermissionHelper.canDrawOverlays(this)) return
 
-        if (panelView != null) {
-            statusTextView?.text = activeGameName
+        removeBubbleView()
+        _isMinimized.value = false
+        boostController?.setPanelMode(FloatingPanelMode.EXPANDED)
+
+        panelRefs?.let { existing ->
+            refreshPanelUI()
+            panelParams?.let { p ->
+                applyRefreshRatePreference(p)
+                runCatching { windowManager?.updateViewLayout(existing.root, p) }
+            }
             return
         }
 
-        val bg = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(16).toFloat()
-            setColor(Color.parseColor("#E6070C16"))
-            setStroke(dp(1), Color.parseColor("#FF00E5FF"))
-        }
-        panelBackground = bg
-
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = bg
-        }
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        val brand = TextView(this).apply {
-            text = "ULTRA FPS"
-            setTextColor(Color.parseColor("#00E5FF"))
-            textSize = 11f
-            typeface = Typeface.DEFAULT_BOLD
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-
-        val minBtn = TextView(this).apply {
-            text = "  —  "
-            setTextColor(Color.parseColor("#E2E8F0"))
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(6), dp(2), dp(6), dp(2))
-            setOnClickListener { minimizePanel() }
-        }
-
-        val closeBtn = TextView(this).apply {
-            text = "  ✕ "
-            setTextColor(Color.parseColor("#F87171"))
-            textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(6), dp(2), dp(4), dp(2))
-            setOnClickListener { stopSelf() }
-        }
-
-        header.addView(brand)
-        header.addView(minBtn)
-        header.addView(closeBtn)
-        container.addView(header)
-
-        statusTextView = TextView(this).apply {
-            text = activeGameName
-            setTextColor(Color.parseColor("#A78BFA"))
-            textSize = 10f
-            setPadding(0, dp(2), 0, dp(6))
-        }
-        container.addView(statusTextView)
-
-        ramTextView = metricLine("RAM: --%")
-        tempTextView = metricLine("TEMP: --°C")
-        hzTextView = metricLine("DISPLAY: -- Hz")
-        thermalTextView = metricLine("THERMAL: --")
-        pingTextView = metricLine("PING: $latestPingText")
-
-        container.addView(ramTextView)
-        container.addView(tempTextView)
-        container.addView(hzTextView)
-        container.addView(thermalTextView)
-        container.addView(pingTextView)
-
-        val actionRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(6), 0, 0)
-        }
-        val boostPill = TextView(this).apply {
-            text = "BOOST"
-            gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#04070D"))
-            textSize = 10f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(8), dp(5), dp(8), dp(5))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(8).toFloat()
-                setColor(Color.parseColor("#00E5FF"))
-            }
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(4)
-            }
-            setOnClickListener {
+        val refs = FloatingHudViews.buildExpandedPanel(
+            context = this,
+            onMinimize = { showBubble() },
+            onHide = {
+                hideAllOverlayViewsKeepServiceAlive(showHintToast = true)
+            },
+            onClosePanelOnly = {
+                // X closes ONLY the visible panel — Boost & background service KEEP RUNNING!
+                hideAllOverlayViewsKeepServiceAlive(showHintToast = true)
+            },
+            onToggleBoost = { toggleBoostState() },
+            onTrim = {
                 System.gc()
-                statusTextView?.text = "Safe Trim Done ✓"
                 val snap = telemetryMonitor?.captureTelemetry()
-                if (snap != null) {
-                    ramTextView?.text = "RAM: ${snap.ramUsagePercent}% (${snap.availableRamMb}M)"
-                }
-            }
-        }
-        val pingPill = TextView(this).apply {
-            text = "PING"
-            gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#00E5FF"))
-            textSize = 10f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(8), dp(5), dp(8), dp(5))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(8).toFloat()
-                setColor(Color.parseColor("#162238"))
-                setStroke(dp(1), Color.parseColor("#00E5FF"))
-            }
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(4)
-            }
-            setOnClickListener {
-                pingTextView?.text = "PING: ..."
+                refsSafeUpdateProfile("Safe trim done • ${snap?.availableRamMb ?: "--"} MB free")
+                refreshPanelUI()
+            },
+            onPing = {
+                refsSafeUpdatePing("...")
                 scope.launch {
                     val res = telemetryMonitor?.measureNetworkLatency(samples = 2)
-                    latestPingText = res?.avgPingMs?.let { "${it}ms" } ?: "Offline"
-                    pingTextView?.text = "PING: $latestPingText"
+                    latestPingText = res?.avgPingMs?.let { "${it} ms" } ?: "Offline"
+                    refsSafeUpdatePing(latestPingText)
                 }
             }
-        }
-        actionRow.addView(boostPill)
-        actionRow.addView(pingPill)
-        container.addView(actionRow)
+        )
+
+        val panelWidth = dp(236)
+        val startX = if (savedPanelX >= 0) savedPanelX.coerceIn(0, (screenWidth() - panelWidth).coerceAtLeast(0)) else defaultPanelX()
+        val startY = if (savedPanelY >= 0) savedPanelY.coerceIn(dp(24), (screenHeight() - dp(180)).coerceAtLeast(dp(24))) else defaultPanelY()
 
         val params = WindowManager.LayoutParams(
-            dp(178),
+            panelWidth,
             WindowManager.LayoutParams.WRAP_CONTENT,
             overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.END
-            x = dp(10)
-            y = dp(140)
+            gravity = Gravity.TOP or Gravity.START
+            x = startX
+            y = startY
         }
+        applyRefreshRatePreference(params)
 
-        // Drag panel vertically/horizontally smoothly
-        var startX = 0
-        var startY = 0
-        var touchX = 0f
-        var touchY = 0f
-        container.setOnTouchListener { _, event ->
+        // Smooth full-screen drag anywhere + persist position
+        var initX = 0
+        var initY = 0
+        var rawDownX = 0f
+        var rawDownY = 0f
+        var dragged = false
+        refs.root.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    startX = params.x
-                    startY = params.y
-                    touchX = event.rawX
-                    touchY = event.rawY
+                    initX = params.x
+                    initY = params.y
+                    rawDownX = event.rawX
+                    rawDownY = event.rawY
+                    dragged = false
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    params.x = (startX - (event.rawX - touchX)).toInt().coerceAtLeast(0)
-                    params.y = (startY + (event.rawY - touchY)).toInt().coerceAtLeast(dp(24))
-                    runCatching { windowManager?.updateViewLayout(container, params) }
-                    true
-                }
-                else -> false
-            }
-        }
-
-        panelView = container
-        panelParams = params
-        runCatching { windowManager?.addView(container, params) }
-    }
-
-    private fun metricLine(initial: String): TextView = TextView(this).apply {
-        text = initial
-        setTextColor(Color.parseColor("#F1F6FF"))
-        textSize = 11f
-        typeface = Typeface.MONOSPACE
-        setPadding(0, dp(2), 0, dp(2))
-    }
-
-    private fun minimizePanel() {
-        removeViewSafe(panelView)
-        panelView = null
-        _isMinimized.value = true
-
-        if (!showEdgeHandleWhenMinimized) return
-        if (edgeHandleView != null) return
-
-        // Discreet compact edge pill — stays out of gameplay controls
-        val pill = TextView(this).apply {
-            text = "‹"
-            gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#00E5FF"))
-            textSize = 16f
-            typeface = Typeface.DEFAULT_BOLD
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadii = floatArrayOf(
-                    dp(14).toFloat(), dp(14).toFloat(),
-                    0f, 0f,
-                    0f, 0f,
-                    dp(14).toFloat(), dp(14).toFloat()
-                )
-                setColor(Color.parseColor("#990A101B"))
-                setStroke(dp(1), Color.parseColor("#AA00E5FF"))
-            }
-        }
-
-        val params = WindowManager.LayoutParams(
-            dp(22),
-            dp(54),
-            overlayType(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.END
-            x = 0
-            y = dp(180)
-        }
-
-        var startY = 0
-        var touchY = 0f
-        var moved = false
-        pill.setOnTouchListener { _, event ->
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    startY = params.y
-                    touchY = event.rawY
-                    moved = false
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dy = event.rawY - touchY
-                    if (kotlin.math.abs(dy) > 10f) moved = true
-                    params.y = (startY + dy).toInt().coerceAtLeast(dp(40))
-                    runCatching { windowManager?.updateViewLayout(pill, params) }
+                    val dx = event.rawX - rawDownX
+                    val dy = event.rawY - rawDownY
+                    if (abs(dx) > 6f || abs(dy) > 6f) dragged = true
+                    params.x = (initX + dx).toInt().coerceIn(0, (screenWidth() - panelWidth).coerceAtLeast(0))
+                    params.y = (initY + dy).toInt().coerceIn(dp(20), (screenHeight() - dp(120)).coerceAtLeast(dp(20)))
+                    runCatching { windowManager?.updateViewLayout(refs.root, params) }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) restorePanel()
+                    if (dragged) {
+                        savedPanelX = params.x
+                        savedPanelY = params.y
+                        scope.launch {
+                            (application as UltraFpsApp).container.preferences.savePanelPosition(params.x, params.y)
+                        }
+                    }
                     true
                 }
                 else -> false
             }
         }
 
-        edgeHandleView = pill
-        handleParams = params
-        runCatching { windowManager?.addView(pill, params) }
+        // Smooth glass entrance animation
+        refs.root.alpha = 0f
+        refs.root.scaleX = 0.88f
+        refs.root.scaleY = 0.88f
+
+        panelRefs = refs
+        panelParams = params
+        runCatching {
+            windowManager?.addView(refs.root, params)
+            refs.root.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(220L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        }
+        refreshPanelUI()
+        updateNotification()
     }
 
-    private fun restorePanel() {
-        showExpandedPanel()
+    private fun showBubble() {
+        if (!PermissionHelper.canDrawOverlays(this)) return
+
+        removePanelView()
+        _isMinimized.value = true
+        boostController?.setPanelMode(FloatingPanelMode.MINIMIZED_BUBBLE)
+
+        bubbleRefs?.let { existing ->
+            bubbleParams?.let { p ->
+                applyRefreshRatePreference(p)
+                runCatching { windowManager?.updateViewLayout(existing.root, p) }
+            }
+            refreshBubbleUI()
+            return
+        }
+
+        val refs = FloatingHudViews.buildBubbleView(this)
+        val bubbleSize = dp(58)
+        val startX = if (savedBubbleX >= 0) savedBubbleX.coerceIn(0, (screenWidth() - bubbleSize).coerceAtLeast(0)) else defaultBubbleX()
+        val startY = if (savedBubbleY >= 0) savedBubbleY.coerceIn(dp(24), (screenHeight() - bubbleSize - dp(24)).coerceAtLeast(dp(24))) else defaultBubbleY()
+
+        val params = WindowManager.LayoutParams(
+            bubbleSize,
+            bubbleSize,
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = startX
+            y = startY
+        }
+        applyRefreshRatePreference(params)
+
+        // Fully draggable ANYWHERE on screen + tap to expand + save last position!
+        var initX = 0
+        var initY = 0
+        var rawDownX = 0f
+        var rawDownY = 0f
+        var moved = false
+        refs.root.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    initX = params.x
+                    initY = params.y
+                    rawDownX = event.rawX
+                    rawDownY = event.rawY
+                    moved = false
+                    refs.root.animate().scaleX(0.94f).scaleY(0.94f).setDuration(80L).start()
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - rawDownX
+                    val dy = event.rawY - rawDownY
+                    if (abs(dx) > 10f || abs(dy) > 10f) moved = true
+                    params.x = (initX + dx).toInt().coerceIn(0, (screenWidth() - bubbleSize).coerceAtLeast(0))
+                    params.y = (initY + dy).toInt().coerceIn(dp(24), (screenHeight() - bubbleSize - dp(24)).coerceAtLeast(dp(24)))
+                    runCatching { windowManager?.updateViewLayout(refs.root, params) }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    refs.root.animate().scaleX(1f).scaleY(1f).setDuration(100L).start()
+                    if (moved) {
+                        savedBubbleX = params.x
+                        savedBubbleY = params.y
+                        scope.launch {
+                            (application as UltraFpsApp).container.preferences.saveBubblePosition(params.x, params.y)
+                        }
+                    } else {
+                        // Tap opens expanded Gaming HUD
+                        showExpandedPanel()
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+
+        refs.root.alpha = 0f
+        refs.root.scaleX = 0.65f
+        refs.root.scaleY = 0.65f
+
+        bubbleRefs = refs
+        bubbleParams = params
+        runCatching {
+            windowManager?.addView(refs.root, params)
+            refs.root.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(200L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        }
+        refreshBubbleUI()
+        updateNotification()
+    }
+
+    /**
+     * Hides ONLY visible overlay views (panel + bubble).
+     * NEVER turns Boost OFF and NEVER stops this background service!
+     */
+    private fun hideAllOverlayViewsKeepServiceAlive(showHintToast: Boolean) {
+        removePanelView()
+        removeBubbleView()
+        _isMinimized.value = false
+        boostController?.setPanelMode(FloatingPanelMode.HIDDEN)
+        updateNotification()
+        if (showHintToast) {
+            val isBoostOn = boostController?.state?.value?.isBoostActive == true
+            val msg = if (isBoostOn) {
+                "Panel hidden • Boost is still ON (Restore from app/notification)"
+            } else {
+                "Panel hidden • Restore anytime from ULTRA FPS app"
+            }
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun toggleBoostState() {
+        val bc = boostController ?: return
+        if (bc.state.value.isBoostActive) {
+            bc.turnBoostOff()
+        } else {
+            val activeGamePkg = _detectedActiveGame.value
+            bc.turnBoostOn(
+                targetGamePackage = activeGamePkg,
+                targetGameName = activeGamePkg?.let { GameDetector.getGameDisplayName(it) },
+                requestMaxRefreshRate = requestMaxRefreshRate,
+                autoDetectFreeFire = autoDetectFreeFire,
+                initialPanelMode = bc.state.value.panelMode
+            )
+        }
+        panelParams?.let { p ->
+            applyRefreshRatePreference(p)
+            panelRefs?.root?.let { v -> runCatching { windowManager?.updateViewLayout(v, p) } }
+        }
+        bubbleParams?.let { p ->
+            applyRefreshRatePreference(p)
+            bubbleRefs?.root?.let { v -> runCatching { windowManager?.updateViewLayout(v, p) } }
+        }
+        refreshPanelUI()
+        refreshBubbleUI()
+        updateNotification()
+    }
+
+    private fun refsSafeUpdatePing(text: String) {
+        panelRefs?.pingValue?.text = text
+    }
+
+    private fun refsSafeUpdateProfile(text: String) {
+        panelRefs?.profileText?.text = text
+    }
+
+    private fun refreshPanelUI() {
+        val refs = panelRefs ?: return
+        val snap = telemetryMonitor?.captureTelemetry() ?: return
+        val boost = boostController?.state?.value
+
+        val boostActive = boost?.isBoostActive == true
+        refs.profileText.text = boost?.activeProfileName ?: "Standby"
+        refs.fpsValue.text = if (snap.appUiFps > 0f) "${snap.appUiFps.toInt()} FPS" else "--"
+        refs.frameTimeValue.text = if (snap.frameTimeMs > 0f) {
+            String.format(Locale.US, "%.1f ms", snap.frameTimeMs)
+        } else "-- ms"
+        refs.hzValue.text = "${snap.displayRefreshRateHz.toInt()}/${snap.maxRefreshRateHz.toInt()} Hz"
+        refs.ramValue.text = "${snap.ramUsagePercent}% (${snap.availableRamMb}M)"
+        refs.batteryValue.text = "${snap.batteryLevel}%${if (snap.isCharging) " ⚡" else ""}"
+        refs.tempValue.text = "${snap.batteryTempCelsius}°C"
+        refs.pingValue.text = latestPingText
+        refs.boostStatusValue.text = if (boostActive) "ON" else "OFF"
+        refs.boostStatusValue.setTextColor(
+            Color.parseColor(if (boostActive) FloatingHudViews.COLOR_EMERALD else FloatingHudViews.COLOR_TEXT_SECONDARY)
+        )
+        FloatingHudViews.styleBoostButton(refs.boostToggleButton, this, boostActive)
+
+        val borderHex = when {
+            snap.batteryTempCelsius >= 42f ||
+                snap.thermalLevel == ThermalLevel.SEVERE ||
+                snap.thermalLevel == ThermalLevel.CRITICAL -> FloatingHudViews.COLOR_CRIMSON
+            snap.batteryTempCelsius >= 39f ||
+                snap.thermalLevel == ThermalLevel.MODERATE ||
+                snap.isPowerSaveMode -> FloatingHudViews.COLOR_AMBER
+            boostActive -> FloatingHudViews.COLOR_EMERALD
+            else -> FloatingHudViews.COLOR_CYAN
+        }
+        refs.background.setStroke(dp(1), Color.parseColor(borderHex))
+        (refs.statusDot.background as? GradientDrawable)?.setColor(
+            Color.parseColor(if (boostActive) FloatingHudViews.COLOR_EMERALD else FloatingHudViews.COLOR_TEXT_SECONDARY)
+        )
+    }
+
+    private fun refreshBubbleUI() {
+        val refs = bubbleRefs ?: return
+        val snap = telemetryMonitor?.captureTelemetry() ?: return
+        val boostActive = boostController?.state?.value?.isBoostActive == true
+        refs.labelText.text = if (snap.appUiFps > 0f) "${snap.appUiFps.toInt()}" else "HUD"
+        refs.subText.text = "${snap.displayRefreshRateHz.toInt()}Hz"
+        val ringColor = when {
+            snap.batteryTempCelsius >= 42f || snap.thermalLevel == ThermalLevel.CRITICAL -> FloatingHudViews.COLOR_CRIMSON
+            snap.isPowerSaveMode || snap.thermalLevel == ThermalLevel.MODERATE -> FloatingHudViews.COLOR_AMBER
+            boostActive -> FloatingHudViews.COLOR_EMERALD
+            else -> FloatingHudViews.COLOR_CYAN
+        }
+        refs.background.setStroke(dp(2), Color.parseColor(ringColor))
+        (refs.statusDot.background as? GradientDrawable)?.setColor(
+            Color.parseColor(if (boostActive) FloatingHudViews.COLOR_EMERALD else FloatingHudViews.COLOR_TEXT_SECONDARY)
+        )
     }
 
     private fun startTelemetryLoop() {
-        monitorJob?.cancel()
+        if (monitorJob?.isActive == true) return
         monitorJob = scope.launch {
             while (isActive) {
-                val snap = telemetryMonitor?.captureTelemetry()
-                if (snap != null && panelView != null) {
-                    ramTextView?.text = "RAM: ${snap.ramUsagePercent}% (${snap.availableRamMb}M)"
-                    tempTextView?.text = "TEMP: ${snap.batteryTempCelsius}°C"
-                    hzTextView?.text = "DISPLAY: ${snap.displayRefreshRateHz.toInt()} Hz"
-                    thermalTextView?.text = "THERMAL: ${snap.thermalLevel.labelEn}"
-                    val borderHex = when {
-                        snap.batteryTempCelsius >= 42f ||
-                            snap.thermalLevel == com.example.model.ThermalLevel.SEVERE ||
-                            snap.thermalLevel == com.example.model.ThermalLevel.CRITICAL -> "#FFEF4444"
-                        snap.batteryTempCelsius >= 39f ||
-                            snap.thermalLevel == com.example.model.ThermalLevel.MODERATE -> "#FFF59E0B"
-                        else -> "#FF00E5FF"
-                    }
-                    panelBackground?.setStroke(dp(1), Color.parseColor(borderHex))
-                }
+                if (panelRefs != null) refreshPanelUI()
+                if (bubbleRefs != null) refreshBubbleUI()
 
-                // Check foreground game status when Usage Access is granted
+                // Foreground game watcher (Free Fire / Free Fire MAX auto-profile activation!)
                 val activePkg = GameDetector.detectForegroundGamePackage(
                     this@FloatingAssistantService,
                     trackedPackages
@@ -464,20 +673,31 @@ class FloatingAssistantService : Service() {
                 if (activePkg != null) {
                     app.container.soundEffects.setGameActive(true)
                     _detectedActiveGame.value = activePkg
+                    boostController?.onForegroundGameDetected(
+                        packageName = activePkg,
+                        autoDetectFreeFire = autoDetectFreeFire,
+                        requestMaxRefreshRate = requestMaxRefreshRate
+                    )
                 } else {
                     app.container.soundEffects.setGameActive(false)
                     _detectedActiveGame.value = null
                 }
 
-                delay(2000L)
+                delay(1500L)
             }
         }
     }
 
-    private fun removeViewSafe(view: View?) {
-        if (view != null) {
-            runCatching { windowManager?.removeView(view) }
-        }
+    private fun removePanelView() {
+        panelRefs?.root?.let { runCatching { windowManager?.removeView(it) } }
+        panelRefs = null
+        panelParams = null
+    }
+
+    private fun removeBubbleView() {
+        bubbleRefs?.root?.let { runCatching { windowManager?.removeView(it) } }
+        bubbleRefs = null
+        bubbleParams = null
     }
 
     private fun createNotificationChannel() {
@@ -490,54 +710,82 @@ class FloatingAssistantService : Service() {
                 description = getString(R.string.fgs_channel_description)
                 setShowBadge(false)
             }
+            getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
+        }
+    }
+
+    private fun updateNotification() {
+        runCatching {
             val nm = getSystemService(NotificationManager::class.java)
-            nm?.createNotificationChannel(channel)
+            nm?.notify(NOTIFICATION_ID, buildNotification())
         }
     }
 
     private fun buildNotification(): Notification {
+        val state = boostController?.state?.value
+        val boostOn = state?.isBoostActive == true
+        val mode = state?.panelMode ?: FloatingPanelMode.HIDDEN
+
         val openIntent = PendingIntent.getActivity(
             this,
             0,
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val stopIntent = PendingIntent.getService(
+        val restoreIntent = PendingIntent.getService(
             this,
             1,
-            Intent(this, FloatingAssistantService::class.java).apply { action = ACTION_STOP },
+            Intent(this, FloatingAssistantService::class.java).apply { action = ACTION_RESTORE_PANEL },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val toggleIntent = PendingIntent.getService(
+        val bubbleIntent = PendingIntent.getService(
             this,
             2,
-            Intent(this, FloatingAssistantService::class.java).apply {
-                action = if (_isMinimized.value) ACTION_RESTORE else ACTION_MINIMIZE
-            },
+            Intent(this, FloatingAssistantService::class.java).apply { action = ACTION_MINIMIZE_BUBBLE },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val stopIntent = PendingIntent.getService(
+            this,
+            3,
+            Intent(this, FloatingAssistantService::class.java).apply { action = ACTION_STOP_SERVICE },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
+        val statusTitle = if (boostOn) {
+            "ULTRA FPS • Boost ON (${state?.activeProfileName ?: "Active"})"
+        } else {
+            "ULTRA FPS • Gaming HUD Ready"
+        }
+        val statusText = when (mode) {
+            FloatingPanelMode.HIDDEN -> "Panel hidden • Tap Restore to reopen HUD"
+            FloatingPanelMode.MINIMIZED_BUBBLE -> "Floating bubble active • Tap Restore for full HUD"
+            FloatingPanelMode.EXPANDED -> "Live Gaming HUD active • Safe monitoring"
+        }
+
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(getString(R.string.fgs_notification_title))
-            .setContentText(getString(R.string.fgs_notification_text))
+            .setContentTitle(statusTitle)
+            .setContentText(statusText)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(openIntent)
-            .addAction(0, "Restore/Min", toggleIntent)
+            .addAction(0, "Restore HUD", restoreIntent)
+            .addAction(0, "Bubble", bubbleIntent)
             .addAction(0, "Stop", stopIntent)
             .build()
     }
 
     override fun onDestroy() {
         monitorJob?.cancel()
-        removeViewSafe(panelView)
-        removeViewSafe(edgeHandleView)
-        panelView = null
-        edgeHandleView = null
+        telemetryMonitor?.stopFrameMonitoring(FRAME_CONSUMER_ID)
+        removePanelView()
+        removeBubbleView()
         _isRunning.value = false
         _isMinimized.value = false
         _detectedActiveGame.value = null
+        boostController?.setOverlayServiceActive(false)
         (application as? UltraFpsApp)?.container?.soundEffects?.setGameActive(false)
+        scope.cancel()
         super.onDestroy()
     }
 

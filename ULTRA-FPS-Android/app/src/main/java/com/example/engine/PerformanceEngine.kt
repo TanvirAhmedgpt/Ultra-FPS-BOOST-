@@ -113,19 +113,23 @@ object PerformanceEngine {
                 )
         }
 
-        // 3. Display refresh rate check
+        // 3. Display refresh rate & power-save restriction check
         execute(2) {
-            val current = monitor.getCurrentRefreshRateHz().toInt()
-            val max = profile.maxSupportedRefreshRateHz.toInt()
-            if (current >= max) {
-                OptimizationStepStatus.DONE to (
-                    "Display operating at peak supported $current Hz" to
-                        "ডিসপ্লে সর্বোচ্চ সমর্থিত $current Hz-এ চলছে"
+            val diag = monitor.diagnoseRefreshRate()
+            val current = diag.currentHz.toInt()
+            val max = diag.maxSupportedHz.toInt()
+            when {
+                diag.isPowerSaveMode -> OptimizationStepStatus.LIMITED to (
+                    "Battery Saver ON — capping $max Hz screen to $current Hz & throttling CPU. Turn OFF Battery Saver for gaming." to
+                        "ব্যাটারি সেভার চালু থাকায় $max Hz স্ক্রিন $current Hz-এ সীমিত ও CPU স্লো হচ্ছে। খেলার আগে বন্ধ করুন।"
                     )
-            } else {
-                OptimizationStepStatus.LIMITED to (
-                    "Currently $current Hz (max $max Hz). Enable high refresh rate in Display Settings." to
-                        "বর্তমান $current Hz (সর্বোচ্চ $max Hz)। সেটিংস থেকে হাই রিফ্রেশ রেট চালু করুন।"
+                current >= (max - 2) -> OptimizationStepStatus.DONE to (
+                    "Display at peak supported $current Hz • Max mode requested for ULTRA FPS" to
+                        "ডিসপ্লে সর্বোচ্চ সমর্থিত $current Hz-এ চলছে • হাই রিফ্রেশ মোড অনুরোধ করা হয়েছে"
+                    )
+                else -> OptimizationStepStatus.LIMITED to (
+                    "Currently $current Hz (max $max Hz). Request sent; also enable High Refresh Rate in Display Settings." to
+                        "বর্তমান $current Hz (সর্বোচ্চ $max Hz)। ডিসপ্লে সেটিংস থেকে হাই রিফ্রেশ রেট চালু করুন।"
                     )
             }
         }

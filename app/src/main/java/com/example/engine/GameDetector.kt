@@ -151,6 +151,14 @@ object GameDetector {
         }.getOrDefault(false)
     }
 
+    fun isFreeFirePackage(packageName: String?): Boolean {
+        return packageName == "com.dts.freefireth" || packageName == "com.dts.freefiremax"
+    }
+
+    fun getGameDisplayName(packageName: String): String {
+        return knownMap[packageName]?.fallbackName ?: packageName
+    }
+
     fun detectForegroundGamePackage(
         context: Context,
         trackedGamePackages: Set<String>
@@ -159,10 +167,31 @@ object GameDetector {
         return try {
             val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
             val now = System.currentTimeMillis()
-            val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 15_000L, now)
-                ?.filter { it.lastTimeUsed > 0L }
-                ?.maxByOrNull { it.lastTimeUsed }
-            val topPkg = stats?.packageName ?: return null
+            // Prefer precise UsageEvents stream (more responsive on Android 10+)
+            val events = usm.queryEvents(now - 60_000L, now)
+            val event = android.app.usage.UsageEvents.Event()
+            var lastForegroundPkg: String? = null
+            var lastEventTime = 0L
+            while (events.hasNextEvent()) {
+                events.getNextEvent(event)
+                val isResume = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    event.eventType == android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED
+                } else {
+                    @Suppress("DEPRECATION")
+                    event.eventType == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND
+                }
+                if (isResume && event.timeStamp >= lastEventTime) {
+                    lastEventTime = event.timeStamp
+                    lastForegroundPkg = event.packageName
+                }
+            }
+            val topPkg = lastForegroundPkg ?: run {
+                val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 20_000L, now)
+                    ?.filter { it.lastTimeUsed > 0L }
+                    ?.maxByOrNull { it.lastTimeUsed }
+                stats?.packageName
+            } ?: return null
+
             if (trackedGamePackages.contains(topPkg) || knownMap.containsKey(topPkg)) {
                 topPkg
             } else {

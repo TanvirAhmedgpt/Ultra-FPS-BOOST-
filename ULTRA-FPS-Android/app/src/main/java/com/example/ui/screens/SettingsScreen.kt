@@ -60,6 +60,9 @@ fun SettingsScreen(
     onSetAutoAssistant: (Boolean) -> Unit,
     onSetEdgeHandle: (Boolean) -> Unit,
     onSetThermalGuard: (Boolean) -> Unit,
+    onSetRequestMaxRefreshRate: (Boolean) -> Unit,
+    onSetAutoDetectFreeFire: (Boolean) -> Unit,
+    onRestoreFloatingHud: () -> Unit,
     onNavigate: (String) -> Unit,
     onBack: () -> Unit,
     contentPadding: PaddingValues
@@ -179,10 +182,28 @@ fun SettingsScreen(
                     SettingsSwitchRow(
                         icon = Icons.Rounded.Security,
                         title = localizedText(mode, "Show Edge Restore Handle", "মিনিমাইজ এজ হ্যান্ডেল"),
-                        subtitle = localizedText(mode, "Tiny discreet edge tab when panel is minimized", "মিনিমাইজ করলে ছোট ট্যাব দেখাবে"),
+                        subtitle = localizedText(mode, "Show draggable bubble when panel is minimized", "মিনিমাইজ করলে ড্র্যাগেবল বাবল দেখাবে"),
                         checked = settings.showEdgeHandle,
                         onCheckedChange = onSetEdgeHandle,
                         testTag = "toggle_edge_handle"
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.Security,
+                        title = localizedText(mode, "Request Max Refresh Rate", "সর্বোচ্চ রিফ্রেশ রেট (120/140Hz)"),
+                        subtitle = localizedText(mode, "Requests highest supported display Hz while Boost is ON", "বুস্ট চালু থাকলে সর্বোচ্চ সমর্থিত Hz অনুরোধ করে"),
+                        checked = settings.requestMaxRefreshRate,
+                        onCheckedChange = onSetRequestMaxRefreshRate,
+                        testTag = "toggle_max_refresh_rate"
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.Security,
+                        title = localizedText(mode, "Auto Free Fire Profile", "অটো ফ্রি ফায়ার প্রোফাইল"),
+                        subtitle = localizedText(mode, "Automatically activates compatible profile when Free Fire opens", "ফ্রি ফায়ার চালু হলে অটো কম্প্যাটিবল প্রোফাইল অন হবে"),
+                        checked = settings.autoDetectFreeFire,
+                        onCheckedChange = onSetAutoDetectFreeFire,
+                        testTag = "toggle_auto_freefire"
                     )
                 }
             }
@@ -190,6 +211,9 @@ fun SettingsScreen(
             // Quick navigation links
             item {
                 HudPanel(borderColor = HudBorder) {
+                    SettingsNavRow(Icons.Rounded.Security, localizedText(mode, "Restore Floating Gaming HUD", "ফ্লোটিং HUD ফিরিয়ে আনুন")) {
+                        onRestoreFloatingHud()
+                    }
                     SettingsNavRow(Icons.Rounded.Security, localizedText(mode, "Permission Assistant", "পারমিশন অ্যাসিস্ট্যান্ট")) {
                         onNavigate(AppRoutes.PERMISSIONS)
                     }

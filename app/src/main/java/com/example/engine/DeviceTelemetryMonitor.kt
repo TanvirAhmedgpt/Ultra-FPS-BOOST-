@@ -13,8 +13,11 @@ import android.os.Build
 import android.os.PowerManager
 import android.view.Choreographer
 import android.view.Display
+import android.view.Window
+import android.view.WindowManager
 import com.example.model.DeviceProfile
 import com.example.model.LiveTelemetry
+import com.example.model.RefreshRateDiagnostic
 import com.example.model.ThermalLevel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -29,7 +32,7 @@ class DeviceTelemetryMonitor(private val context: Context) {
     private var lastCpuTotal: Long = 0L
     private var lastCpuIdle: Long = 0L
 
-    // Real Choreographer frame tracking (measures ULTRA FPS app UI frames transparently)
+    // Real Choreographer frame tracking (measures ULTRA FPS app UI / HUD overlay frames transparently)
     private var lastFrameTimeNs: Long = 0L
     private var frameCountWindow: Int = 0
     private var droppedFramesWindow: Int = 0
@@ -41,6 +44,7 @@ class DeviceTelemetryMonitor(private val context: Context) {
     @Volatile var latestDroppedFrames: Int = 0
         private set
     @Volatile private var isChoreographerActive: Boolean = false
+    private val activeFrameConsumers = mutableSetOf<String>()
 
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
@@ -49,7 +53,7 @@ class DeviceTelemetryMonitor(private val context: Context) {
             if (lastFrameTimeNs != 0L) {
                 val deltaNs = frameTimeNanos - lastFrameTimeNs
                 val deltaMs = deltaNs / 1_000_000f
-                if (deltaMs > 0f) {
+                if (deltaMs > 0f && deltaMs < 1000f) {
                     latestFrameTimeMs = deltaMs
                     val targetBudgetMs = (1000f / getCurrentRefreshRateHz().coerceAtLeast(30f)) * 1.45f
                     if (deltaMs > targetBudgetMs) {
@@ -72,7 +76,10 @@ class DeviceTelemetryMonitor(private val context: Context) {
         }
     }
 
-    fun startFrameMonitoring() {
+    fun startFrameMonitoring(consumerId: String = "main_app") {
+        synchronized(activeFrameConsumers) {
+            activeFrameConsumers.add(consumerId)
+        }
         if (isChoreographerActive) return
         isChoreographerActive = true
         windowStartNs = 0L
@@ -86,7 +93,12 @@ class DeviceTelemetryMonitor(private val context: Context) {
         }
     }
 
-    fun stopFrameMonitoring() {
+    fun stopFrameMonitoring(consumerId: String = "main_app") {
+        val shouldStop = synchronized(activeFrameConsumers) {
+            activeFrameConsumers.remove(consumerId)
+            activeFrameConsumers.isEmpty()
+        }
+        if (!shouldStop) return
         isChoreographerActive = false
         try {
             Choreographer.getInstance().removeFrameCallback(frameCallback)
@@ -115,6 +127,129 @@ class DeviceTelemetryMonitor(private val context: Context) {
         } catch (_: Exception) {
             listOf(60f)
         }
+    }
+
+    /**
+     * Picks the highest supported refresh rate matching the display's native resolution
+     * so we never accidentally downgrade screen resolution while requesting 120Hz/144Hz.
+     */
+    fun getHighestRefreshRateMode(): Display.Mode? {
+        return try {
+            val dm = context.getSystemService(DisplayManager::class.java)
+            val display = dm?.getDisplay(Display.DEFAULT_DISPLAY) ?: return null
+            val active = display.mode ?: return null
+            val sameResModes = display.supportedModes.filter {
+                it.physicalWidth == active.physicalWidth && it.physicalHeight == active.physicalHeight
+            }
+            sameResModes.maxByOrNull { it.refreshRate }
+                ?: display.supportedModes.maxByOrNull { it.refreshRate }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Requests highest supported refresh rate on the given Activity Window using official Android API.
+     * Note: Android OS/OEM Power Save Mode or thermal throttling may override this request.
+     */
+    fun applyWindowRefreshRate(window: Window?, requestMax: Boolean): Float {
+        if (window == null) return getCurrentRefreshRateHz()
+        return try {
+            val attrs = window.attributes
+            if (requestMax) {
+                val best = getHighestRefreshRateMode()
+                if (best != null) {
+                    attrs.preferredDisplayModeId = best.modeId
+                    attrs.preferredRefreshRate = best.refreshRate
+                } else {
+                    val maxHz = getSupportedRefreshRates().maxOrNull() ?: 60f
+                    attrs.preferredRefreshRate = maxHz
+                }
+            } else {
+                attrs.preferredDisplayModeId = 0
+                attrs.preferredRefreshRate = 0f
+            }
+            window.attributes = attrs
+            if (requestMax) {
+                getHighestRefreshRateMode()?.refreshRate ?: getCurrentRefreshRateHz()
+            } else {
+                getCurrentRefreshRateHz()
+            }
+        } catch (_: Exception) {
+            getCurrentRefreshRateHz()
+        }
+    }
+
+    fun restoreWindowRefreshRate(window: Window?) {
+        applyWindowRefreshRate(window, requestMax = false)
+    }
+
+    fun isPowerSaveMode(): Boolean {
+        return try {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+            pm.isPowerSaveMode
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun diagnoseRefreshRate(
+        currentHz: Float = getCurrentRefreshRateHz(),
+        supportedRates: List<Float> = getSupportedRefreshRates(),
+        powerSave: Boolean = isPowerSaveMode(),
+        thermalLevel: ThermalLevel = readThermalInfo().first
+    ): RefreshRateDiagnostic {
+        val maxHz = supportedRates.maxOrNull() ?: currentHz
+        val isThermalThrottled = thermalLevel == ThermalLevel.MODERATE ||
+            thermalLevel == ThermalLevel.SEVERE ||
+            thermalLevel == ThermalLevel.CRITICAL
+        val isHighActive = currentHz >= (maxHz - 2f) && maxHz >= 89f
+
+        val (headEn, headBn, reasonEn, reasonBn) = when {
+            powerSave -> listOf(
+                "Battery Saver Limiting FPS",
+                "ব্যাটারি সেভার FPS কমাচ্ছে",
+                "Power Save Mode is ON — Android commonly locks 120/140Hz displays down to 60Hz and throttles CPU.",
+                "ব্যাটারি সেভার চালু থাকায় অ্যান্ড্রয়েড 120/140Hz স্ক্রিনকে 60Hz-এ নামিয়ে ও CPU স্লো করে রাখে।"
+            )
+            isThermalThrottled -> listOf(
+                "Thermal Throttling Detected",
+                "তাপমাত্রায় স্পিড কমছে",
+                "Device heat (${thermalLevel.labelEn}) is causing OEM firmware to drop refresh rate and clock speeds.",
+                "তাপমাত্রা বেশি (${thermalLevel.labelBn}) হওয়ায় সিস্টেম রিফ্রেশ রেট ও ক্লক স্পিড কমিয়ে দিচ্ছে।"
+            )
+            maxHz >= 89f && currentHz < (maxHz - 2f) -> listOf(
+                "Running ${currentHz.toInt()} Hz on ${maxHz.toInt()} Hz Screen",
+                "${maxHz.toInt()} Hz স্ক্রিনে চলছে ${currentHz.toInt()} Hz",
+                "Your panel supports ${maxHz.toInt()} Hz. Enable High Refresh Rate in Display Settings or per-game settings; games can also cap FPS internally.",
+                "আপনার ডিসপ্লে ${maxHz.toInt()} Hz সমর্থিত। ডিসপ্লে সেটিংসে হাই রিফ্রেশ রেট চালু করুন; কিছু গেম নিজেও FPS সীমিত রাখে।"
+            )
+            maxHz >= 89f -> listOf(
+                "High Refresh Active (${currentHz.toInt()} Hz)",
+                "হাই রিফ্রেশ সক্রিয় (${currentHz.toInt()} Hz)",
+                "Display is at peak ${currentHz.toInt()} Hz. If a game feels slow, check in-game Graphics/FPS cap or heavy background apps.",
+                "ডিসপ্লে সর্বোচ্চ ${currentHz.toInt()} Hz-এ চলছে। তবুও ল্যাগ হলে গেমের ভেতরের FPS সেটিংস ও ব্যাকগ্রাউন্ড অ্যাপ চেক করুন।"
+            )
+            else -> listOf(
+                "Standard ${currentHz.toInt()} Hz Panel",
+                "স্ট্যান্ডার্ড ${currentHz.toInt()} Hz ডিসপ্লে",
+                "Hardware supports up to ${maxHz.toInt()} Hz. Keep device cool and RAM clear for consistent frame pacing.",
+                "ডিসপ্লে সর্বোচ্চ ${maxHz.toInt()} Hz সমর্থিত। স্থির ফ্রেম পেতে ফোন ঠান্ডা ও RAM ফাঁকা রাখুন।"
+            )
+        }
+
+        return RefreshRateDiagnostic(
+            currentHz = currentHz,
+            maxSupportedHz = maxHz,
+            supportedRates = supportedRates,
+            isPowerSaveMode = powerSave,
+            isThermalThrottled = isThermalThrottled,
+            isHighRefreshActive = isHighActive,
+            headlineEn = headEn,
+            headlineBn = headBn,
+            reasonEn = reasonEn,
+            reasonBn = reasonBn
+        )
     }
 
     fun readDeviceProfile(): DeviceProfile {
@@ -213,6 +348,9 @@ class DeviceTelemetryMonitor(private val context: Context) {
         val (thermalLevel, headroom) = readThermalInfo()
         val cpuPct = readCpuUsageBestEffort()
         val netType = readNetworkType()
+        val currentHz = getCurrentRefreshRateHz()
+        val maxHz = getSupportedRefreshRates().maxOrNull() ?: currentHz
+        val powerSave = isPowerSaveMode()
 
         return LiveTelemetry(
             timestampMs = System.currentTimeMillis(),
@@ -230,7 +368,9 @@ class DeviceTelemetryMonitor(private val context: Context) {
             batteryTempCelsius = tempC,
             batteryVoltageMv = voltage,
             isCharging = isCharging,
-            displayRefreshRateHz = getCurrentRefreshRateHz(),
+            isPowerSaveMode = powerSave,
+            displayRefreshRateHz = currentHz,
+            maxRefreshRateHz = maxHz,
             thermalLevel = thermalLevel,
             thermalHeadroom = headroom,
             networkType = netType,

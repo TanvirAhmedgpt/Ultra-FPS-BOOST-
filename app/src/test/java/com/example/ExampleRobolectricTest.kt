@@ -118,4 +118,93 @@ class ExampleRobolectricTest {
         assertEquals(142L, parsed[0].totalDownloads)
         assertTrue(parsed[0].apkSizeMb > 25.0)
     }
+
+    @Test
+    fun `closing minimizing or hiding floating panel never turns Boost OFF`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val controller = com.example.engine.BoostController(context)
+
+        // Turn Boost ON with Free Fire
+        val onState = controller.turnBoostOn(
+            targetGamePackage = "com.dts.freefireth",
+            targetGameName = "Free Fire",
+            requestMaxRefreshRate = true,
+            autoDetectFreeFire = true,
+            initialPanelMode = com.example.model.FloatingPanelMode.EXPANDED
+        )
+        assertTrue(onState.isBoostActive)
+        assertTrue(onState.isFreeFireProfileActive)
+        assertEquals(com.example.model.FloatingPanelMode.EXPANDED, onState.panelMode)
+
+        // Minimize to bubble -> Boost MUST stay ON
+        controller.setPanelMode(com.example.model.FloatingPanelMode.MINIMIZED_BUBBLE)
+        assertTrue(controller.state.value.isBoostActive)
+        assertEquals(com.example.model.FloatingPanelMode.MINIMIZED_BUBBLE, controller.state.value.panelMode)
+
+        // Close (X) / Hide panel -> Boost MUST stay ON
+        controller.setPanelMode(com.example.model.FloatingPanelMode.HIDDEN)
+        assertTrue(controller.state.value.isBoostActive)
+        assertEquals(com.example.model.FloatingPanelMode.HIDDEN, controller.state.value.panelMode)
+
+        // Restore / Expand -> Boost stays ON and panel reopens
+        controller.setPanelMode(com.example.model.FloatingPanelMode.EXPANDED)
+        assertTrue(controller.state.value.isBoostActive)
+        assertEquals(com.example.model.FloatingPanelMode.EXPANDED, controller.state.value.panelMode)
+
+        // Explicit Boost OFF -> restores temporary settings
+        val offState = controller.turnBoostOff()
+        assertFalse(offState.isBoostActive)
+        assertFalse(offState.isFreeFireProfileActive)
+        assertFalse(offState.requestedMaxRefreshRate)
+    }
+
+    @Test
+    fun `free fire foreground detection activates compatible profile automatically`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val controller = com.example.engine.BoostController(context)
+        assertTrue(GameDetector.isFreeFirePackage("com.dts.freefireth"))
+        assertTrue(GameDetector.isFreeFirePackage("com.dts.freefiremax"))
+        assertFalse(GameDetector.isFreeFirePackage("com.tencent.ig"))
+
+        controller.onForegroundGameDetected(
+            packageName = "com.dts.freefiremax",
+            autoDetectFreeFire = true,
+            requestMaxRefreshRate = true
+        )
+        assertTrue(controller.state.value.isBoostActive)
+        assertTrue(controller.state.value.isFreeFireProfileActive)
+        assertEquals("com.dts.freefiremax", controller.state.value.activeGamePackage)
+    }
+
+    @Test
+    fun `refresh rate diagnostic detects power save mode and 60Hz on 120Hz panel`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val monitor = DeviceTelemetryMonitor(context)
+
+        val powerSaveDiag = monitor.diagnoseRefreshRate(
+            currentHz = 60f,
+            supportedRates = listOf(60f, 120f, 144f),
+            powerSave = true,
+            thermalLevel = com.example.model.ThermalLevel.NORMAL
+        )
+        assertTrue(powerSaveDiag.isPowerSaveMode)
+        assertTrue(powerSaveDiag.headlineEn.contains("Battery Saver"))
+
+        val cappedDiag = monitor.diagnoseRefreshRate(
+            currentHz = 60f,
+            supportedRates = listOf(60f, 120f),
+            powerSave = false,
+            thermalLevel = com.example.model.ThermalLevel.NORMAL
+        )
+        assertFalse(cappedDiag.isHighRefreshActive)
+        assertTrue(cappedDiag.headlineEn.contains("60 Hz"))
+
+        val thermalDiag = monitor.diagnoseRefreshRate(
+            currentHz = 60f,
+            supportedRates = listOf(60f, 120f),
+            powerSave = false,
+            thermalLevel = com.example.model.ThermalLevel.SEVERE
+        )
+        assertTrue(thermalDiag.isThermalThrottled)
+    }
 }

@@ -87,6 +87,8 @@ fun UltraFpsAppShell(viewModel: MainViewModel) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val profile by viewModel.deviceProfile.collectAsStateWithLifecycle()
     val telemetry by viewModel.telemetry.collectAsStateWithLifecycle()
+    val boostState by viewModel.boostState.collectAsStateWithLifecycle()
+    val refreshDiagnostic by viewModel.refreshDiagnostic.collectAsStateWithLifecycle()
     val fpsHistory by viewModel.fpsHistory.collectAsStateWithLifecycle()
     val ramHistory by viewModel.ramHistory.collectAsStateWithLifecycle()
     val tempHistory by viewModel.tempHistory.collectAsStateWithLifecycle()
@@ -191,6 +193,8 @@ fun UltraFpsAppShell(viewModel: MainViewModel) {
                             settings = settings,
                             profile = profile,
                             telemetry = telemetry,
+                            boostState = boostState,
+                            refreshDiagnostic = refreshDiagnostic,
                             fpsHistory = fpsHistory,
                             ramHistory = ramHistory,
                             tempHistory = tempHistory,
@@ -251,6 +255,8 @@ fun UltraFpsAppShell(viewModel: MainViewModel) {
                         settings = settings,
                         profile = profile,
                         telemetry = telemetry,
+                        boostState = boostState,
+                        refreshDiagnostic = refreshDiagnostic,
                         fpsHistory = fpsHistory,
                         ramHistory = ramHistory,
                         tempHistory = tempHistory,
@@ -296,6 +302,8 @@ private fun UltraFpsNavHost(
     settings: com.example.data.preferences.UserSettings,
     profile: com.example.model.DeviceProfile,
     telemetry: com.example.model.LiveTelemetry,
+    boostState: com.example.model.BoostSessionState,
+    refreshDiagnostic: com.example.model.RefreshRateDiagnostic,
     fpsHistory: List<Float>,
     ramHistory: List<Float>,
     tempHistory: List<Float>,
@@ -342,6 +350,8 @@ private fun UltraFpsNavHost(
                 languageMode = mode,
                 profile = profile,
                 telemetry = telemetry,
+                boostState = boostState,
+                refreshDiagnostic = refreshDiagnostic,
                 games = games,
                 permissions = permissions,
                 isBoosting = isBoosting,
@@ -349,7 +359,10 @@ private fun UltraFpsNavHost(
                 assistantRunning = assistantRunning,
                 latestReport = latestReport,
                 stability = stability,
+                onToggleBoost = { viewModel.toggleBoost(context) },
                 onUltraBoostClick = { viewModel.runUltraBoost() },
+                onRestoreHud = { viewModel.restoreFloatingHud(context) },
+                onOpenBubble = { viewModel.minimizeFloatingHud(context) },
                 onLaunchGame = { game -> viewModel.launchGame(context, game) },
                 onNavigate = onNavigate,
                 contentPadding = contentPadding
@@ -359,10 +372,13 @@ private fun UltraFpsNavHost(
         composable(AppRoutes.BOOST) {
             BoostScreen(
                 languageMode = mode,
+                boostState = boostState,
+                refreshDiagnostic = refreshDiagnostic,
                 isBoosting = isBoosting,
                 isBoosted = isBoosted,
                 steps = boostSteps,
                 latestReport = latestReport,
+                onToggleBoost = { viewModel.toggleBoost(context) },
                 onRunBoost = { viewModel.runUltraBoost() },
                 onBack = { navController.popBackStack() },
                 contentPadding = contentPadding
@@ -385,6 +401,7 @@ private fun UltraFpsNavHost(
                 languageMode = mode,
                 profile = profile,
                 telemetry = telemetry,
+                refreshDiagnostic = refreshDiagnostic,
                 fpsHistory = fpsHistory,
                 ramHistory = ramHistory,
                 tempHistory = tempHistory,
@@ -402,12 +419,19 @@ private fun UltraFpsNavHost(
                 languageMode = mode,
                 settings = settings,
                 telemetry = telemetry,
+                boostState = boostState,
                 assistantRunning = assistantRunning,
                 assistantMinimized = assistantMinimized,
-                onStartOverlay = { expanded -> viewModel.startAssistantOverlay(context, expanded) },
+                onToggleBoost = { viewModel.toggleBoost(context) },
+                onExpandHud = { viewModel.startAssistantOverlay(context, com.example.model.FloatingPanelMode.EXPANDED) },
+                onMinimizeBubble = { viewModel.minimizeFloatingHud(context) },
+                onHidePanel = { viewModel.hideFloatingHud(context) },
+                onRestoreHud = { viewModel.restoreFloatingHud(context) },
+                onResetPosition = { viewModel.resetHudPosition(context) },
                 onStopOverlay = { viewModel.stopAssistantOverlay(context) },
                 onToggleAutoStart = { viewModel.setAutoStartAssistant(it) },
-                onToggleEdgeHandle = { viewModel.setShowEdgeHandle(it) },
+                onToggleAutoFreeFire = { viewModel.setAutoDetectFreeFire(it) },
+                onToggleMaxRefresh = { viewModel.setRequestMaxRefreshRate(it) },
                 onOpenPermissions = { onNavigate(AppRoutes.PERMISSIONS) },
                 onBack = { navController.popBackStack() },
                 contentPadding = contentPadding
@@ -478,6 +502,9 @@ private fun UltraFpsNavHost(
                 onSetAutoAssistant = { viewModel.setAutoStartAssistant(it) },
                 onSetEdgeHandle = { viewModel.setShowEdgeHandle(it) },
                 onSetThermalGuard = { viewModel.setThermalGuard(it) },
+                onSetRequestMaxRefreshRate = { viewModel.setRequestMaxRefreshRate(it) },
+                onSetAutoDetectFreeFire = { viewModel.setAutoDetectFreeFire(it) },
+                onRestoreFloatingHud = { viewModel.restoreFloatingHud(context) },
                 onNavigate = onNavigate,
                 onBack = { navController.popBackStack() },
                 contentPadding = contentPadding

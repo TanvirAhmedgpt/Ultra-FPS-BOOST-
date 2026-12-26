@@ -3,6 +3,7 @@ package com.example
 import android.app.Application
 import com.example.data.local.UltraFpsDatabase
 import com.example.data.preferences.AppPreferencesRepository
+import com.example.engine.BoostController
 import com.example.engine.DeviceTelemetryMonitor
 import com.example.engine.SoundEffectsManager
 
@@ -11,6 +12,7 @@ class AppContainer(application: Application) {
     val preferences: AppPreferencesRepository = AppPreferencesRepository(application)
     val telemetryMonitor: DeviceTelemetryMonitor = DeviceTelemetryMonitor(application)
     val soundEffects: SoundEffectsManager = SoundEffectsManager()
+    val boostController: BoostController = BoostController(application)
 }
 
 class UltraFpsApp : Application() {

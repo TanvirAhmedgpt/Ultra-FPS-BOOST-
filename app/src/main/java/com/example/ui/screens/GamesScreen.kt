@@ -288,12 +288,12 @@ private fun GameLibraryCard(
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     StatusPill(
-                        text = if (game.isPriority) "PRIORITY" else game.categoryLabel.uppercase(),
+                        text = if (game.isPriority) "FREE FIRE PROFILE" else game.categoryLabel.uppercase(),
                         color = if (game.isPriority) ElectricCyan else PlasmaPurple
                     )
                     if (game.launchCount > 0) {
                         StatusPill(
-                            text = "${game.launchCount}x launched",
+                            text = "${game.launchCount}x",
                             color = EmeraldSafe
                         )
                     }

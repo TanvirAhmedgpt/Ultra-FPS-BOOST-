@@ -36,6 +36,41 @@ data class DeviceProfile(
     val autoProfileNameBn: String
 )
 
+enum class FloatingPanelMode {
+    EXPANDED,
+    MINIMIZED_BUBBLE,
+    HIDDEN
+}
+
+data class RefreshRateDiagnostic(
+    val currentHz: Float,
+    val maxSupportedHz: Float,
+    val supportedRates: List<Float>,
+    val isPowerSaveMode: Boolean,
+    val isThermalThrottled: Boolean,
+    val isHighRefreshActive: Boolean,
+    val headlineEn: String,
+    val headlineBn: String,
+    val reasonEn: String,
+    val reasonBn: String
+)
+
+data class BoostSessionState(
+    val isBoostActive: Boolean = false,
+    val activeGamePackage: String? = null,
+    val activeGameName: String? = null,
+    val activeProfileName: String = "Standby",
+    val activeProfileNameBn: String = "স্ট্যান্ডবাই",
+    val isFreeFireProfileActive: Boolean = false,
+    val panelMode: FloatingPanelMode = FloatingPanelMode.HIDDEN,
+    val startedAtMs: Long = 0L,
+    val requestedMaxRefreshRate: Boolean = false,
+    val sustainedPerformanceRequested: Boolean = false,
+    val performanceHintActive: Boolean = false,
+    val statusMessageEn: String = "Boost OFF • Settings safe",
+    val statusMessageBn: String = "বুস্ট বন্ধ • সেটিংস স্বাভাবিক"
+)
+
 data class LiveTelemetry(
     val timestampMs: Long = System.currentTimeMillis(),
     val appUiFps: Float = 0f,
@@ -52,7 +87,9 @@ data class LiveTelemetry(
     val batteryTempCelsius: Float = 0f,
     val batteryVoltageMv: Int = 0,
     val isCharging: Boolean = false,
+    val isPowerSaveMode: Boolean = false,
     val displayRefreshRateHz: Float = 60f,
+    val maxRefreshRateHz: Float = 60f,
     val thermalLevel: ThermalLevel = ThermalLevel.UNSUPPORTED,
     val thermalHeadroom: Float? = null,
     val networkType: String = "Checking...",

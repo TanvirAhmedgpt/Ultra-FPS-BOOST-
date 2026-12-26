@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.DeveloperMode
 import androidx.compose.material.icons.rounded.Memory
@@ -47,7 +49,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -59,15 +60,21 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.model.AppRoutes
 import com.example.model.BoostReport
+import com.example.model.BoostSessionState
 import com.example.model.DetectedGame
 import com.example.model.DeveloperIdentity
 import com.example.model.DeviceProfile
 import com.example.model.LanguageMode
 import com.example.model.LiveTelemetry
 import com.example.model.PermissionItem
+import com.example.model.RefreshRateDiagnostic
+import com.example.model.StabilityAssessment
 import com.example.model.ThermalLevel
+import com.example.ui.components.BoostMasterToggleCard
 import com.example.ui.components.HudPanel
 import com.example.ui.components.MetricChipTile
+import com.example.ui.components.RefreshRateDiagnosticCard
+import com.example.ui.components.RestoreHudBanner
 import com.example.ui.components.StatusPill
 import com.example.ui.components.UltraBoostReactorButton
 import com.example.ui.components.localizedText
@@ -84,25 +91,30 @@ import com.example.ui.theme.PlasmaPurple
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VoidBlack
+import java.util.Locale
 
 @Composable
 fun DashboardScreen(
     languageMode: LanguageMode,
     profile: DeviceProfile,
     telemetry: LiveTelemetry,
+    boostState: BoostSessionState,
+    refreshDiagnostic: RefreshRateDiagnostic,
     games: List<DetectedGame>,
     permissions: List<PermissionItem>,
     isBoosting: Boolean,
     isBoosted: Boolean,
     assistantRunning: Boolean,
     latestReport: BoostReport?,
-    stability: com.example.model.StabilityAssessment,
+    stability: StabilityAssessment,
+    onToggleBoost: () -> Unit,
     onUltraBoostClick: () -> Unit,
+    onRestoreHud: () -> Unit,
+    onOpenBubble: () -> Unit,
     onLaunchGame: (DetectedGame) -> Unit,
     onNavigate: (String) -> Unit,
     contentPadding: PaddingValues
 ) {
-    val context = LocalContext.current
     val missingRequired = permissions.count { it.isRequired && !it.isGranted }
     val priorityGame = games.firstOrNull()
     val thermalColor = when (telemetry.thermalLevel) {
@@ -123,7 +135,7 @@ fun DashboardScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Header bar
+        // Glass Header
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -134,9 +146,9 @@ fun DashboardScreen(
                         text = DeveloperIdentity.APP_NAME,
                         fontFamily = OrbitronFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 22.sp,
+                        fontSize = 23.sp,
                         color = ElectricCyan,
-                        letterSpacing = 2.sp
+                        letterSpacing = 2.2.sp
                     )
                     Text(
                         text = localizedText(
@@ -151,32 +163,46 @@ fun DashboardScreen(
                     )
                 }
                 StatusPill(
-                    text = if (assistantRunning) "HUD ON" else "READY",
-                    color = if (assistantRunning) EmeraldSafe else ElectricCyan
+                    text = when {
+                        boostState.isBoostActive && assistantRunning -> "BOOST + HUD"
+                        boostState.isBoostActive -> "BOOST ON"
+                        assistantRunning -> "HUD ON"
+                        else -> "READY"
+                    },
+                    color = if (boostState.isBoostActive) EmeraldSafe else ElectricCyan
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 IconButton(
                     onClick = { onNavigate(AppRoutes.SETTINGS) },
-                    modifier = Modifier.testTag("dashboard_settings_button")
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(HudCardElevated.copy(alpha = 0.78f))
+                        .border(1.dp, HudBorder, CircleShape)
+                        .testTag("dashboard_settings_button")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Settings,
                         contentDescription = "Settings",
-                        tint = TextPrimary
+                        tint = ElectricCyan
                     )
                 }
             }
         }
 
-        // Hero HUD banner with device auto-profile
+        // Hero Cockpit Banner
         item {
             val shape = RoundedCornerShape(22.dp)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(16f / 7.5f)
+                    .aspectRatio(16f / 7.2f)
                     .clip(shape)
-                    .borderBanner()
+                    .background(
+                        Brush.linearGradient(listOf(ElectricCyan.copy(alpha = 0.6f), PlasmaPurple.copy(alpha = 0.55f))),
+                        shape
+                    )
+                    .padding(1.dp)
+                    .clip(RoundedCornerShape(21.dp))
             ) {
                 AsyncImage(
                     model = R.drawable.img_hero_hud_1798286601901,
@@ -192,9 +218,9 @@ fun DashboardScreen(
                         .background(
                             Brush.horizontalGradient(
                                 colors = listOf(
-                                    VoidBlack.copy(alpha = 0.92f),
-                                    VoidBlack.copy(alpha = 0.52f),
-                                    VoidBlack.copy(alpha = 0.28f)
+                                    VoidBlack.copy(alpha = 0.94f),
+                                    VoidBlack.copy(alpha = 0.55f),
+                                    VoidBlack.copy(alpha = 0.25f)
                                 )
                             )
                         )
@@ -211,11 +237,11 @@ fun DashboardScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         StatusPill(
-                            text = localizedText(languageMode, profile.autoProfileName, profile.autoProfileNameBn),
-                            color = ElectricCyan
+                            text = localizedText(languageMode, boostState.activeProfileName, boostState.activeProfileNameBn),
+                            color = if (boostState.isBoostActive) EmeraldSafe else ElectricCyan
                         )
                         StatusPill(
-                            text = "${profile.maxSupportedRefreshRateHz.toInt()} Hz MAX",
+                            text = "${profile.maxSupportedRefreshRateHz.toInt()} Hz PANEL",
                             color = PlasmaPurple
                         )
                     }
@@ -230,7 +256,7 @@ fun DashboardScreen(
                         Text(
                             text = "${profile.socInfo} • ${profile.cpuCores} Cores • ${profile.totalRamMb / 1024}GB RAM • API ${profile.sdkInt}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = ElectricCyan.copy(alpha = 0.9f),
+                            color = ElectricCyan.copy(alpha = 0.92f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -239,50 +265,35 @@ fun DashboardScreen(
             }
         }
 
-        // Real-telemetry Gaming Readiness Score
+        // Prominent Functional Boost ON/OFF Card
         item {
-            val scoreColor = when {
-                stability.score >= 82 -> EmeraldSafe
-                stability.score >= 62 -> ElectricCyan
-                else -> AmberWarm
-            }
-            HudPanel(borderColor = scoreColor.copy(alpha = 0.55f), accentGlow = scoreColor) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "${stability.score}",
-                            fontFamily = OrbitronFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 28.sp,
-                            color = scoreColor
-                        )
-                        Text(
-                            text = "SCORE",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = localizedText(languageMode, stability.labelEn, stability.labelBn),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary
-                        )
-                        Text(
-                            text = localizedText(languageMode, stability.tipEn, stability.tipBn),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
-                    }
-                }
-            }
+            BoostMasterToggleCard(
+                languageMode = languageMode,
+                boostState = boostState,
+                onToggleBoost = onToggleBoost
+            )
         }
 
-        // Missing permission alert banner
+        // Restore Floating HUD / Bubble Banner (always accessible if hidden)
+        item {
+            RestoreHudBanner(
+                languageMode = languageMode,
+                boostState = boostState,
+                serviceRunning = assistantRunning,
+                onRestoreHud = onRestoreHud,
+                onOpenBubble = onOpenBubble
+            )
+        }
+
+        // 120/140Hz Refresh Rate & Throttling Diagnosis
+        item {
+            RefreshRateDiagnosticCard(
+                languageMode = languageMode,
+                diag = refreshDiagnostic
+            )
+        }
+
+        // Missing permission warning
         if (missingRequired > 0) {
             item {
                 HudPanel(
@@ -305,7 +316,7 @@ fun DashboardScreen(
                             Text(
                                 text = localizedText(
                                     languageMode,
-                                    "$missingRequired required setup permission(s) pending",
+                                    "$missingRequired required permission(s) pending",
                                     "$missingRequired টি প্রয়োজনীয় অনুমতি বাকি আছে"
                                 ),
                                 style = MaterialTheme.typography.titleMedium,
@@ -315,7 +326,7 @@ fun DashboardScreen(
                                 text = localizedText(
                                     languageMode,
                                     "Tap to open Permission Assistant",
-                                    "পারমিশন অ্যাসিস্ট্যান্ট চালু করতে ট্যাপ করুন"
+                                    "পারমিশন অ্যাসিস্ট্যান্ট খুলতে ট্যাপ করুন"
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AmberWarm
@@ -326,61 +337,80 @@ fun DashboardScreen(
             }
         }
 
-        // Central One-Tap ULTRA BOOST Reactor
+        // Gaming Readiness Score + Reactor Quick Launch
         item {
+            val scoreColor = when {
+                stability.score >= 82 -> EmeraldSafe
+                stability.score >= 62 -> ElectricCyan
+                else -> AmberWarm
+            }
             HudPanel(
                 borderColor = if (isBoosted) EmeraldSafe else ElectricCyan.copy(alpha = 0.6f),
                 accentGlow = if (isBoosted) EmeraldSafe else NeonBlue
             ) {
-                Column(
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = localizedText(
-                            languageMode,
-                            "AUTOMATIC OPTIMIZATION ENGINE",
-                            "স্বয়ংক্রিয় অপ্টিমাইজেশন ইঞ্জিন"
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextSecondary
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = localizedText(languageMode, stability.labelEn, stability.labelBn),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = scoreColor
+                        )
+                        Text(
+                            text = localizedText(languageMode, stability.tipEn, stability.tipBn),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = "${stability.score}",
+                            fontFamily = OrbitronFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 26.sp,
+                            color = scoreColor
+                        )
+                        Text("SCORE", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     UltraBoostReactorButton(
                         isBoosting = isBoosting,
                         isBoosted = isBoosted,
                         statusLabel = when {
-                            isBoosting -> "BOOSTING"
+                            isBoosting -> "SCANNING"
                             isBoosted -> "BOOSTED"
                             else -> "ULTRA BOOST"
                         },
                         subLabel = when {
-                            isBoosting -> localizedText(languageMode, "Scanning...", "বিশ্লেষণ হচ্ছে...")
-                            isBoosted -> localizedText(languageMode, "Ready to Play", "খেলার জন্য প্রস্তুত")
-                            else -> localizedText(languageMode, "Tap • Zero Sliders", "ট্যাপ করুন")
+                            isBoosting -> localizedText(languageMode, "Optimizing...", "বিশ্লেষণ হচ্ছে...")
+                            isBoosted -> localizedText(languageMode, "Active • Tap to re-check", "সক্রিয় • রিস্ক্যান করুন")
+                            else -> localizedText(languageMode, "One-Tap Engine", "এক ট্যাপ বুস্ট")
                         },
                         onClick = onUltraBoostClick
                     )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = latestReport?.let {
-                            localizedText(languageMode, it.summaryEn, it.summaryBn)
-                        } ?: localizedText(
-                            languageMode,
-                            "Safe Android API boost • No fake GPU overclock or FPS unlock claims",
-                            "নিরাপদ অ্যান্ড্রয়েড API বুস্ট • কোনো ভুয়া ওভারক্লক দাবি নেই"
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (latestReport != null) EmeraldSafe else TextSecondary,
-                        modifier = Modifier.padding(horizontal = 8.dp)
-                    )
                 }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = latestReport?.let {
+                        localizedText(languageMode, it.summaryEn, it.summaryBn)
+                    } ?: localizedText(
+                        languageMode,
+                        "Safe Android API boost • Honest telemetry, zero fake FPS claims",
+                        "নিরাপদ অ্যান্ড্রয়েড API বুস্ট • কোনো ভুয়া FPS দাবি নেই"
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (latestReport != null) EmeraldSafe else TextSecondary,
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                )
             }
         }
 
-        // Live 2x2 Telemetry grid
+        // Live 3x2 Telemetry Matrix
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -388,10 +418,31 @@ fun DashboardScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     MetricChipTile(
-                        label = localizedText(languageMode, "RAM USED", "র‍্যাম ব্যবহার"),
+                        label = localizedText(languageMode, "APP UI FPS", "অ্যাপ UI FPS"),
+                        value = if (telemetry.appUiFps > 0f) "${telemetry.appUiFps.toInt()}" else "--",
+                        subValue = if (telemetry.frameTimeMs > 0f) String.format(Locale.US, "%.1f ms frame", telemetry.frameTimeMs) else "Measuring",
+                        accent = ElectricCyan,
+                        icon = Icons.Rounded.Speed,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MetricChipTile(
+                        label = localizedText(languageMode, "REFRESH", "রিফ্রেশ"),
+                        value = "${telemetry.displayRefreshRateHz.toInt()} Hz",
+                        subValue = "Max ${telemetry.maxRefreshRateHz.toInt()} Hz",
+                        accent = PlasmaPurple,
+                        icon = Icons.Rounded.Bolt,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    MetricChipTile(
+                        label = localizedText(languageMode, "RAM USED", "র‍্যাম"),
                         value = "${telemetry.ramUsagePercent}%",
                         subValue = "${telemetry.availableRamMb} MB free",
-                        accent = ElectricCyan,
+                        accent = NeonBlue,
                         icon = Icons.Rounded.Memory,
                         modifier = Modifier.weight(1f)
                     )
@@ -409,18 +460,18 @@ fun DashboardScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     MetricChipTile(
-                        label = localizedText(languageMode, "DISPLAY", "ডিসপ্লে"),
-                        value = "${telemetry.displayRefreshRateHz.toInt()} Hz",
-                        subValue = "App UI ${telemetry.appUiFps.toInt()} FPS",
-                        accent = PlasmaPurple,
-                        icon = Icons.Rounded.Speed,
+                        label = localizedText(languageMode, "BATTERY", "ব্যাটারি"),
+                        value = "${telemetry.batteryLevel}%",
+                        subValue = if (telemetry.isPowerSaveMode) "Power Save ON" else if (telemetry.isCharging) "Charging" else "Normal",
+                        accent = if (telemetry.isPowerSaveMode) AmberWarm else EmeraldSafe,
+                        icon = Icons.Rounded.BatteryChargingFull,
                         modifier = Modifier.weight(1f)
                     )
                     MetricChipTile(
-                        label = localizedText(languageMode, "NETWORK", "নেটওয়ার্ক"),
+                        label = localizedText(languageMode, "PING", "পিং"),
                         value = telemetry.networkPingMs?.let { "${it}ms" } ?: "--",
                         subValue = telemetry.networkType,
-                        accent = NeonBlue,
+                        accent = ElectricCyan,
                         icon = Icons.Rounded.NetworkCheck,
                         modifier = Modifier.weight(1f)
                     )
@@ -428,7 +479,7 @@ fun DashboardScreen(
             }
         }
 
-        // Priority game launcher card
+        // Priority Free Fire Launcher
         item {
             HudPanel(
                 borderColor = if (priorityGame?.isPriority == true) ElectricCyan else HudBorder,
@@ -440,8 +491,8 @@ fun DashboardScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
                             .background(HudCardElevated),
                         contentAlignment = Alignment.Center
                     ) {
@@ -469,13 +520,13 @@ fun DashboardScreen(
                             text = when {
                                 priorityGame?.isPriority == true -> localizedText(
                                     languageMode,
-                                    "Default Priority • Free Fire Ready",
-                                    "ডিফল্ট প্রায়োরিটি • ফ্রি ফায়ার প্রস্তুত"
+                                    "Auto Free Fire Profile • HUD Ready",
+                                    "ফ্রি ফায়ার অটো প্রোফাইল • HUD প্রস্তুত"
                                 )
                                 priorityGame != null -> localizedText(
                                     languageMode,
-                                    "${games.size} game(s) auto-detected",
-                                    "${games.size} টি গেম অটো-শনাক্ত হয়েছে"
+                                    "${games.size} game(s) detected",
+                                    "${games.size} টি গেম শনাক্ত হয়েছে"
                                 )
                                 else -> localizedText(
                                     languageMode,
@@ -518,10 +569,10 @@ fun DashboardScreen(
             }
         }
 
-        // Quick Module Tiles
+        // Module Shortcuts
         item {
             Text(
-                text = localizedText(languageMode, "GAMING MODULES", "গেমিং মডিউল সমূহ"),
+                text = localizedText(languageMode, "GAMING MODULES", "গেমিং মডিউল"),
                 style = MaterialTheme.typography.labelLarge,
                 color = TextSecondary,
                 modifier = Modifier.padding(top = 4.dp)
@@ -531,48 +582,19 @@ fun DashboardScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                QuickActionTile(
-                    title = "Boost Engine",
-                    subtitle = "অটো ইঞ্জিন",
-                    icon = Icons.Rounded.Bolt,
-                    accent = ElectricCyan,
-                    onClick = { onNavigate(AppRoutes.BOOST) },
-                    modifier = Modifier.weight(1f)
-                )
-                QuickActionTile(
-                    title = "Assistant HUD",
-                    subtitle = "ফ্লোটিং প্যানেল",
-                    icon = Icons.Rounded.Widgets,
-                    accent = PlasmaPurple,
-                    onClick = { onNavigate(AppRoutes.ASSISTANT) },
-                    modifier = Modifier.weight(1f)
-                )
+                QuickActionTile("Boost Engine", "ON/OFF ও ডায়াগনোসিস", Icons.Rounded.Bolt, ElectricCyan, { onNavigate(AppRoutes.BOOST) }, Modifier.weight(1f))
+                QuickActionTile("Floating HUD", "বাবল ও কন্ট্রোল", Icons.Rounded.Widgets, PlasmaPurple, { onNavigate(AppRoutes.ASSISTANT) }, Modifier.weight(1f))
             }
             Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                QuickActionTile(
-                    title = "Update Center",
-                    subtitle = "Phase 2 APK",
-                    icon = Icons.Rounded.SystemUpdate,
-                    accent = NeonBlue,
-                    onClick = { onNavigate(AppRoutes.UPDATES) },
-                    modifier = Modifier.weight(1f)
-                )
-                QuickActionTile(
-                    title = "Developer",
-                    subtitle = "Mohammad Tanvir",
-                    icon = Icons.Rounded.DeveloperMode,
-                    accent = EmeraldSafe,
-                    onClick = { onNavigate(AppRoutes.DEVELOPER) },
-                    modifier = Modifier.weight(1f)
-                )
+                QuickActionTile("Update Center", "GitHub Releases", Icons.Rounded.SystemUpdate, NeonBlue, { onNavigate(AppRoutes.UPDATES) }, Modifier.weight(1f))
+                QuickActionTile("Developer", "Mohammad Tanvir", Icons.Rounded.DeveloperMode, EmeraldSafe, { onNavigate(AppRoutes.DEVELOPER) }, Modifier.weight(1f))
             }
         }
 
-        // Footer credit
         item {
             Column(
                 modifier = Modifier
@@ -596,14 +618,6 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun Modifier.borderBanner(): Modifier {
-    return this.background(
-        Brush.linearGradient(listOf(ElectricCyan.copy(alpha = 0.55f), PlasmaPurple.copy(alpha = 0.45f))),
-        RoundedCornerShape(22.dp)
-    ).padding(1.dp).clip(RoundedCornerShape(21.dp))
-}
-
-@Composable
 private fun QuickActionTile(
     title: String,
     subtitle: String,
@@ -614,11 +628,11 @@ private fun QuickActionTile(
 ) {
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        color = HudCard,
-        border = BorderStroke(1.dp, HudBorder)
+        shape = RoundedCornerShape(18.dp),
+        color = HudCard.copy(alpha = 0.9f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f))
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -627,7 +641,7 @@ private fun QuickActionTile(
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(40.dp)
                     .clip(CircleShape)
                     .background(accent.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center

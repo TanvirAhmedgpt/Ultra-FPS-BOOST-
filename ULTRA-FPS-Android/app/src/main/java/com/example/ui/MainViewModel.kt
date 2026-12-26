@@ -16,14 +16,17 @@ import com.example.engine.StabilityScoreEngine
 import com.example.engine.UpdateChecker
 import com.example.model.AdminDashboardState
 import com.example.model.BoostReport
+import com.example.model.BoostSessionState
 import com.example.model.CompatibilityItem
 import com.example.model.DetectedGame
 import com.example.model.DeviceProfile
+import com.example.model.FloatingPanelMode
 import com.example.model.LanguageMode
 import com.example.model.LiveTelemetry
 import com.example.model.OptimizationStep
 import com.example.model.PermissionItem
 import com.example.model.PermissionKey
+import com.example.model.RefreshRateDiagnostic
 import com.example.model.ReleaseConfig
 import com.example.model.StabilityAssessment
 import com.example.model.UpdateCheckState
@@ -46,7 +49,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = container.database.dao()
     private val prefs = container.preferences
     private val monitor = container.telemetryMonitor
+    private val boostController = container.boostController
     val sound = container.soundEffects
+
+    val boostState: StateFlow<BoostSessionState> = boostController.state
 
     val settings: StateFlow<UserSettings> = prefs.settingsFlow.stateIn(
         viewModelScope,
@@ -65,6 +71,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _telemetry = MutableStateFlow(monitor.captureTelemetry())
     val telemetry: StateFlow<LiveTelemetry> = _telemetry.asStateFlow()
+
+    private val _refreshDiagnostic = MutableStateFlow(monitor.diagnoseRefreshRate())
+    val refreshDiagnostic: StateFlow<RefreshRateDiagnostic> = _refreshDiagnostic.asStateFlow()
 
     private val _fpsHistory = MutableStateFlow<List<Float>>(emptyList())
     val fpsHistory: StateFlow<List<Float>> = _fpsHistory.asStateFlow()
@@ -148,7 +157,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
-        monitor.startFrameMonitoring()
+        viewModelScope.launch {
+            boostState.collect { st ->
+                _isBoosted.value = st.isBoostActive
+            }
+        }
+        monitor.startFrameMonitoring("main_app")
         startTelemetryPolling()
         scanGames()
     }
@@ -158,6 +172,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             while (isActive) {
                 val snap = monitor.captureTelemetry(lastPingMs, lastJitterMs, lastNetworkStatus)
                 _telemetry.value = snap
+                _refreshDiagnostic.value = monitor.diagnoseRefreshRate(
+                    currentHz = snap.displayRefreshRateHz,
+                    supportedRates = _deviceProfile.value.supportedRefreshRates,
+                    powerSave = snap.isPowerSaveMode,
+                    thermalLevel = snap.thermalLevel
+                )
                 _stability.value = StabilityScoreEngine.evaluate(snap, _deviceProfile.value)
                 _fpsHistory.value = (_fpsHistory.value + snap.appUiFps).takeLast(24)
                 _ramHistory.value = (_ramHistory.value + snap.ramUsagePercent.toFloat()).takeLast(24)
@@ -213,12 +233,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun launchGame(context: Context, game: DetectedGame): Boolean {
         sound.playConfirm()
-        if (settings.value.autoStartAssistant && PermissionHelper.canDrawOverlays(context)) {
+        val s = settings.value
+        val isFreeFire = GameDetector.isFreeFirePackage(game.packageName)
+        if (isFreeFire && s.autoDetectFreeFire) {
+            boostController.turnBoostOn(
+                targetGamePackage = game.packageName,
+                targetGameName = game.appName,
+                requestMaxRefreshRate = s.requestMaxRefreshRate,
+                autoDetectFreeFire = true,
+                initialPanelMode = if (s.autoStartAssistant) FloatingPanelMode.EXPANDED else null
+            )
+        }
+        if (s.autoStartAssistant && PermissionHelper.canDrawOverlays(context)) {
             FloatingAssistantService.start(
                 context = context,
                 gameName = game.appName,
-                showEdgeHandle = settings.value.showEdgeHandle,
-                startExpanded = true
+                gamePackage = game.packageName,
+                panelMode = FloatingPanelMode.EXPANDED,
+                activateBoost = (isFreeFire && s.autoDetectFreeFire) || boostState.value.isBoostActive
             )
         }
         val launched = GameDetector.launchGame(context, game.packageName)
@@ -232,12 +264,56 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return launched
     }
 
+    fun toggleBoost(context: Context = app) {
+        if (boostState.value.isBoostActive) {
+            turnBoostOff(context)
+        } else {
+            turnBoostOn(context)
+        }
+    }
+
+    fun turnBoostOn(context: Context = app) {
+        sound.playBoostSweep()
+        val s = settings.value
+        val priorityGame = _games.value.firstOrNull()
+        boostController.turnBoostOn(
+            targetGamePackage = priorityGame?.packageName,
+            targetGameName = priorityGame?.appName,
+            requestMaxRefreshRate = s.requestMaxRefreshRate,
+            autoDetectFreeFire = s.autoDetectFreeFire
+        )
+        if (s.autoStartAssistant && PermissionHelper.canDrawOverlays(context)) {
+            val mode = if (boostState.value.panelMode == FloatingPanelMode.HIDDEN) {
+                FloatingPanelMode.MINIMIZED_BUBBLE
+            } else {
+                boostState.value.panelMode
+            }
+            FloatingAssistantService.start(
+                context = context,
+                gameName = priorityGame?.appName ?: "ULTRA FPS",
+                gamePackage = priorityGame?.packageName,
+                panelMode = mode,
+                activateBoost = true
+            )
+        }
+    }
+
+    fun turnBoostOff(context: Context = app) {
+        sound.playClick()
+        boostController.turnBoostOff()
+        // Keep panel visible if user has it open; only refresh notification state
+        if (FloatingAssistantService.isRunning.value) {
+            FloatingAssistantService.sendAction(context, FloatingAssistantService.ACTION_STOP_SERVICE)
+        }
+    }
+
     fun runUltraBoost() {
         if (_isBoosting.value) return
         sound.playBoostSweep()
         viewModelScope.launch {
             _isBoosting.value = true
-            val targetName = _games.value.firstOrNull()?.appName ?: "Gaming Mode"
+            val priorityGame = _games.value.firstOrNull()
+            val targetName = priorityGame?.appName ?: "Gaming Mode"
             val report = PerformanceEngine.runUltraBoost(
                 context = app,
                 monitor = monitor,
@@ -247,6 +323,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             lastPingMs = report.afterPingMs
             _latestReport.value = report
+            boostController.turnBoostOn(
+                targetGamePackage = priorityGame?.packageName,
+                targetGameName = targetName,
+                requestMaxRefreshRate = settings.value.requestMaxRefreshRate,
+                autoDetectFreeFire = settings.value.autoDetectFreeFire
+            )
             _isBoosted.value = true
             _isBoosting.value = false
 
@@ -284,15 +366,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun startAssistantOverlay(context: Context, startExpanded: Boolean = true) {
+    fun startAssistantOverlay(context: Context, mode: FloatingPanelMode = FloatingPanelMode.EXPANDED) {
         sound.playConfirm()
-        val targetGame = _games.value.firstOrNull()?.appName ?: "ULTRA FPS HUD"
+        val priorityGame = _games.value.firstOrNull()
         FloatingAssistantService.start(
             context = context,
-            gameName = targetGame,
-            showEdgeHandle = settings.value.showEdgeHandle,
-            startExpanded = startExpanded
+            gameName = priorityGame?.appName ?: "ULTRA FPS HUD",
+            gamePackage = priorityGame?.packageName,
+            panelMode = mode,
+            activateBoost = boostState.value.isBoostActive
         )
+    }
+
+    fun expandFloatingHud(context: Context) {
+        sound.playConfirm()
+        FloatingAssistantService.sendAction(context, FloatingAssistantService.ACTION_EXPAND)
+    }
+
+    fun minimizeFloatingHud(context: Context) {
+        sound.playClick()
+        FloatingAssistantService.sendAction(context, FloatingAssistantService.ACTION_MINIMIZE_BUBBLE)
+    }
+
+    fun hideFloatingHud(context: Context) {
+        sound.playClick()
+        boostController.setPanelMode(FloatingPanelMode.HIDDEN)
+        if (FloatingAssistantService.isRunning.value) {
+            FloatingAssistantService.sendAction(context, FloatingAssistantService.ACTION_HIDE_PANEL)
+        }
+    }
+
+    fun restoreFloatingHud(context: Context) {
+        sound.playConfirm()
+        if (FloatingAssistantService.isRunning.value) {
+            FloatingAssistantService.sendAction(context, FloatingAssistantService.ACTION_RESTORE_PANEL)
+        } else {
+            startAssistantOverlay(context, FloatingPanelMode.EXPANDED)
+        }
+    }
+
+    fun resetHudPosition(context: Context) {
+        sound.playClick()
+        viewModelScope.launch { prefs.resetFloatingPositions() }
+        if (FloatingAssistantService.isRunning.value) {
+            FloatingAssistantService.sendAction(context, FloatingAssistantService.ACTION_RESET_POSITION)
+        }
     }
 
     fun stopAssistantOverlay(context: Context) {
@@ -330,6 +448,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setThermalGuard(enabled: Boolean) {
         sound.playClick()
         viewModelScope.launch { prefs.setThermalSafetyGuard(enabled) }
+    }
+
+    fun setRequestMaxRefreshRate(enabled: Boolean) {
+        sound.playClick()
+        viewModelScope.launch { prefs.setRequestMaxRefreshRate(enabled) }
+    }
+
+    fun setAutoDetectFreeFire(enabled: Boolean) {
+        sound.playClick()
+        viewModelScope.launch { prefs.setAutoDetectFreeFire(enabled) }
     }
 
     fun saveAndCheckUpdates(manifestUrl: String) {
@@ -495,7 +623,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         sessionOwnerToken = null
-        monitor.stopFrameMonitoring()
+        monitor.stopFrameMonitoring("main_app")
         sound.release()
         super.onCleared()
     }

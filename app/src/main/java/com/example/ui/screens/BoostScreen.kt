@@ -26,10 +26,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.model.BoostReport
+import com.example.model.BoostSessionState
 import com.example.model.LanguageMode
 import com.example.model.OptimizationStep
 import com.example.model.OptimizationStepStatus
+import com.example.model.RefreshRateDiagnostic
+import com.example.ui.components.BoostMasterToggleCard
 import com.example.ui.components.HudPanel
+import com.example.ui.components.RefreshRateDiagnosticCard
 import com.example.ui.components.ScreenTopBar
 import com.example.ui.components.StatusPill
 import com.example.ui.components.UltraBoostReactorButton
@@ -45,10 +49,13 @@ import com.example.ui.theme.TextSecondary
 @Composable
 fun BoostScreen(
     languageMode: LanguageMode,
+    boostState: BoostSessionState,
+    refreshDiagnostic: RefreshRateDiagnostic,
     isBoosting: Boolean,
     isBoosted: Boolean,
     steps: List<OptimizationStep>,
     latestReport: BoostReport?,
+    onToggleBoost: () -> Unit,
     onRunBoost: () -> Unit,
     onBack: () -> Unit,
     contentPadding: PaddingValues
@@ -62,8 +69,8 @@ fun BoostScreen(
             title = "ULTRA BOOST",
             subtitle = localizedText(
                 languageMode,
-                "Fully Automatic • Zero Manual Sliders",
-                "সম্পূর্ণ স্বয়ংক্রিয় • ম্যানুয়াল স্লাইডার নেই"
+                "Boost ON/OFF • Auto Refresh & Thermal Guard",
+                "বুস্ট ON/OFF • অটো রিফ্রেশ ও থার্মাল গার্ড"
             ),
             onBack = onBack
         )
@@ -73,6 +80,21 @@ fun BoostScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item {
+                BoostMasterToggleCard(
+                    languageMode = languageMode,
+                    boostState = boostState,
+                    onToggleBoost = onToggleBoost
+                )
+            }
+
+            item {
+                RefreshRateDiagnosticCard(
+                    languageMode = languageMode,
+                    diag = refreshDiagnostic
+                )
+            }
+
             item {
                 HudPanel(
                     borderColor = if (isBoosted) EmeraldSafe else ElectricCyan.copy(alpha = 0.65f),
@@ -85,11 +107,11 @@ fun BoostScreen(
                         UltraBoostReactorButton(
                             isBoosting = isBoosting,
                             isBoosted = isBoosted,
-                            statusLabel = if (isBoosting) "RUNNING" else if (isBoosted) "BOOSTED" else "ULTRA BOOST",
+                            statusLabel = if (isBoosting) "RUNNING" else if (isBoosted) "ACTIVE" else "RUN BOOST",
                             subLabel = localizedText(
                                 languageMode,
-                                "Safe Auto Optimization",
-                                "নিরাপদ অটো বুস্ট"
+                                "Full System Diagnosis & Safe Boost",
+                                "সম্পূর্ণ ডায়াগনোসিস ও নিরাপদ বুস্ট"
                             ),
                             onClick = onRunBoost
                         )
@@ -97,11 +119,11 @@ fun BoostScreen(
                         Text(
                             text = localizedText(
                                 languageMode,
-                                "Runs only real Android-supported checks & safe optimization hints.",
-                                "শুধুমাত্র অ্যান্ড্রয়েড-সমর্থিত বাস্তব অপ্টিমাইজেশন ও চেক চালানো হয়।"
+                                "Closing, minimizing, or hiding the floating panel NEVER turns Boost OFF.",
+                                "ফ্লোটিং প্যানেল ক্লোজ, মিনিমাইজ বা হাইড করলে বুস্ট কখনো বন্ধ হবে না।"
                             ),
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            color = ElectricCyan.copy(alpha = 0.9f)
                         )
                     }
                 }
@@ -123,26 +145,10 @@ fun BoostScreen(
                             StatusPill(text = latestReport.profileApplied, color = ElectricCyan)
                         }
                         Spacer(modifier = Modifier.height(10.dp))
-                        ComparisonRow(
-                            label = "Available RAM",
-                            before = "${latestReport.beforeAvailRamMb} MB",
-                            after = "${latestReport.afterAvailRamMb} MB"
-                        )
-                        ComparisonRow(
-                            label = "Battery Temp",
-                            before = "${latestReport.beforeTempC}°C",
-                            after = "${latestReport.afterTempC}°C"
-                        )
-                        ComparisonRow(
-                            label = "Network Ping",
-                            before = latestReport.beforePingMs?.let { "${it} ms" } ?: "N/A",
-                            after = latestReport.afterPingMs?.let { "${it} ms" } ?: "N/A"
-                        )
-                        ComparisonRow(
-                            label = "Display Refresh",
-                            before = "${latestReport.refreshRateHz.toInt()} Hz",
-                            after = "${latestReport.refreshRateHz.toInt()} Hz"
-                        )
+                        ComparisonRow("Available RAM", "${latestReport.beforeAvailRamMb} MB", "${latestReport.afterAvailRamMb} MB")
+                        ComparisonRow("Battery Temp", "${latestReport.beforeTempC}°C", "${latestReport.afterTempC}°C")
+                        ComparisonRow("Network Ping", latestReport.beforePingMs?.let { "${it} ms" } ?: "N/A", latestReport.afterPingMs?.let { "${it} ms" } ?: "N/A")
+                        ComparisonRow("Display Refresh", "${latestReport.refreshRateHz.toInt()} Hz", "${refreshDiagnostic.currentHz.toInt()} Hz")
                     }
                 }
             }
@@ -173,24 +179,9 @@ fun BoostScreen(
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(22.dp)
                             )
-                            OptimizationStepStatus.DONE -> Icon(
-                                Icons.Rounded.CheckCircle,
-                                contentDescription = "Done",
-                                tint = EmeraldSafe,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            OptimizationStepStatus.LIMITED -> Icon(
-                                Icons.Rounded.Info,
-                                contentDescription = "Device Limited",
-                                tint = AmberWarm,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            OptimizationStepStatus.PENDING -> Icon(
-                                Icons.Rounded.Schedule,
-                                contentDescription = "Pending",
-                                tint = TextSecondary,
-                                modifier = Modifier.size(22.dp)
-                            )
+                            OptimizationStepStatus.DONE -> Icon(Icons.Rounded.CheckCircle, "Done", tint = EmeraldSafe, modifier = Modifier.size(22.dp))
+                            OptimizationStepStatus.LIMITED -> Icon(Icons.Rounded.Info, "Device Limited", tint = AmberWarm, modifier = Modifier.size(22.dp))
+                            OptimizationStepStatus.PENDING -> Icon(Icons.Rounded.Schedule, "Pending", tint = TextSecondary, modifier = Modifier.size(22.dp))
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {

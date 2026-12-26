@@ -1,1 +1,1 @@
-2b534afd419dab0a0c2fed54dd1a8401a8bdc557c16a4c09adfd54a976b238dd  ULTRA-FPS-v1.2.0-debug.apk
+78af4cef80ff99aa27874be2b098b14c08705847abe226417ec235ff455e2829  ULTRA-FPS-v1.3.0-debug.apk
