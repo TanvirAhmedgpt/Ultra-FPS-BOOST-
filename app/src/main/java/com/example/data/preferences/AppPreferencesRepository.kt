@@ -5,9 +5,11 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.LanguageMode
+import com.example.model.ReleaseConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -21,7 +23,8 @@ data class UserSettings(
     val showEdgeHandle: Boolean = true,
     val thermalSafetyGuard: Boolean = true,
     val onboardingCompleted: Boolean = false,
-    val updateManifestUrl: String = ""
+    val updateManifestUrl: String = ReleaseConfig.DEFAULT_MANIFEST_URL,
+    val lastUpdateCheckMs: Long = 0L
 )
 
 class AppPreferencesRepository(private val context: Context) {
@@ -35,11 +38,13 @@ class AppPreferencesRepository(private val context: Context) {
         val THERMAL_GUARD = booleanPreferencesKey("thermal_safety_guard")
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_completed")
         val UPDATE_MANIFEST_URL = stringPreferencesKey("update_manifest_url")
+        val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
     }
 
     val settingsFlow: Flow<UserSettings> = context.ultraFpsDataStore.data.map { prefs ->
         val langName = prefs[Keys.LANGUAGE_MODE] ?: LanguageMode.MIXED.name
         val lang = runCatching { LanguageMode.valueOf(langName) }.getOrDefault(LanguageMode.MIXED)
+        val savedUrl = prefs[Keys.UPDATE_MANIFEST_URL].orEmpty().ifBlank { ReleaseConfig.DEFAULT_MANIFEST_URL }
         UserSettings(
             languageMode = lang,
             uiSoundsEnabled = prefs[Keys.UI_SOUNDS] ?: true,
@@ -48,7 +53,8 @@ class AppPreferencesRepository(private val context: Context) {
             showEdgeHandle = prefs[Keys.EDGE_HANDLE] ?: true,
             thermalSafetyGuard = prefs[Keys.THERMAL_GUARD] ?: true,
             onboardingCompleted = prefs[Keys.ONBOARDING_DONE] ?: false,
-            updateManifestUrl = prefs[Keys.UPDATE_MANIFEST_URL] ?: ""
+            updateManifestUrl = savedUrl,
+            lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L
         )
     }
 
@@ -81,6 +87,10 @@ class AppPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setUpdateManifestUrl(url: String) {
-        context.ultraFpsDataStore.edit { it[Keys.UPDATE_MANIFEST_URL] = url.trim() }
+        context.ultraFpsDataStore.edit { it[Keys.UPDATE_MANIFEST_URL] = url.trim().ifBlank { ReleaseConfig.DEFAULT_MANIFEST_URL } }
+    }
+
+    suspend fun setLastUpdateCheckMs(timestampMs: Long) {
+        context.ultraFpsDataStore.edit { it[Keys.LAST_UPDATE_CHECK_MS] = timestampMs }
     }
 }

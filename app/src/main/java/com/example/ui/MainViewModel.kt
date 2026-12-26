@@ -20,8 +20,11 @@ import com.example.model.LiveTelemetry
 import com.example.model.OptimizationStep
 import com.example.model.PermissionItem
 import com.example.model.PermissionKey
+import com.example.model.ReleaseConfig
 import com.example.model.UpdateCheckState
+import com.example.model.UpdateManifest
 import com.example.service.FloatingAssistantService
+import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -91,6 +94,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _updateState = MutableStateFlow<UpdateCheckState>(UpdateCheckState.Idle)
     val updateState: StateFlow<UpdateCheckState> = _updateState.asStateFlow()
 
+    private val _showUpdateDialog = MutableStateFlow(false)
+    val showUpdateDialog: StateFlow<Boolean> = _showUpdateDialog.asStateFlow()
+
+    private var didAutoCheckThisSession = false
+
     private val _isProbingPing = MutableStateFlow(false)
     val isProbingPing: StateFlow<Boolean> = _isProbingPing.asStateFlow()
 
@@ -105,6 +113,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             settings.collect { s ->
                 sound.updateSettings(s.uiSoundsEnabled, s.bgMusicEnabled)
+                if (!didAutoCheckThisSession && s.updateManifestUrl.startsWith("https://")) {
+                    val elapsed = System.currentTimeMillis() - s.lastUpdateCheckMs
+                    if (elapsed >= ReleaseConfig.UPDATE_CHECK_INTERVAL_MS) {
+                        didAutoCheckThisSession = true
+                        checkForUpdatesInternal(s.updateManifestUrl, showDialogOnNew = true)
+                    }
+                }
             }
         }
         monitor.startFrameMonitoring()
@@ -291,19 +306,56 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveAndCheckUpdates(manifestUrl: String) {
         sound.playClick()
+        val normalized = manifestUrl.trim().ifBlank { ReleaseConfig.DEFAULT_MANIFEST_URL }
         viewModelScope.launch {
-            prefs.setUpdateManifestUrl(manifestUrl)
-            _updateState.value = UpdateCheckState.Checking
-            _updateState.value = UpdateChecker.checkForUpdates(manifestUrl)
+            prefs.setUpdateManifestUrl(normalized)
+            checkForUpdatesInternal(normalized, showDialogOnNew = false)
         }
     }
 
     fun checkForUpdates() {
         sound.playClick()
         viewModelScope.launch {
-            _updateState.value = UpdateCheckState.Checking
-            _updateState.value = UpdateChecker.checkForUpdates(settings.value.updateManifestUrl)
+            checkForUpdatesInternal(settings.value.updateManifestUrl, showDialogOnNew = false)
         }
+    }
+
+    private suspend fun checkForUpdatesInternal(url: String, showDialogOnNew: Boolean) {
+        _updateState.value = UpdateCheckState.Checking
+        val result = UpdateChecker.checkForUpdates(url)
+        _updateState.value = result
+        prefs.setLastUpdateCheckMs(System.currentTimeMillis())
+        if (showDialogOnNew && result is UpdateCheckState.UpdateAvailable) {
+            _showUpdateDialog.value = true
+        }
+    }
+
+    fun downloadUpdate(manifest: UpdateManifest) {
+        sound.playConfirm()
+        viewModelScope.launch {
+            _updateState.value = UpdateCheckState.Downloading(manifest, 0, 0L, -1L)
+            val result = UpdateChecker.downloadAndVerifyApk(
+                context = app,
+                manifest = manifest,
+                onProgress = { pct, downloaded, total ->
+                    _updateState.value = UpdateCheckState.Downloading(manifest, pct, downloaded, total)
+                }
+            )
+            _updateState.value = result
+        }
+    }
+
+    fun installDownloadedUpdate(context: Context, apkFilePath: String): Boolean {
+        val file = File(apkFilePath)
+        if (!file.exists()) return false
+        return runCatching {
+            context.startActivity(UpdateChecker.buildInstallIntent(context, file))
+            true
+        }.getOrDefault(false)
+    }
+
+    fun dismissUpdateDialog() {
+        _showUpdateDialog.value = false
     }
 
     fun clearBoostHistory() {

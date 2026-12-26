@@ -142,9 +142,28 @@ sealed interface UpdateCheckState {
     data object Idle : UpdateCheckState
     data object Checking : UpdateCheckState
     data object NotConfigured : UpdateCheckState
+    data class NoReleasePublished(val repoReleasesUrl: String) : UpdateCheckState
     data class UpToDate(val checkedAtMs: Long, val sourceUrl: String) : UpdateCheckState
     data class UpdateAvailable(val manifest: UpdateManifest) : UpdateCheckState
+    data class Downloading(
+        val manifest: UpdateManifest,
+        val progressPercent: Int,
+        val downloadedBytes: Long,
+        val totalBytes: Long
+    ) : UpdateCheckState
+    data class ReadyToInstall(
+        val manifest: UpdateManifest,
+        val apkFilePath: String,
+        val verifiedSha256: String
+    ) : UpdateCheckState
     data class Error(val messageEn: String, val messageBn: String) : UpdateCheckState
+}
+
+object ReleaseConfig {
+    const val GITHUB_REPO_URL = "https://github.com/TanvirAhmedgpt/Ultra-FPS-BOOST-"
+    const val GITHUB_RELEASES_URL = "$GITHUB_REPO_URL/releases"
+    const val DEFAULT_MANIFEST_URL = "$GITHUB_REPO_URL/releases/latest/download/update-manifest.json"
+    const val UPDATE_CHECK_INTERVAL_MS = 12L * 60L * 60L * 1000L
 }
 
 object AppRoutes {

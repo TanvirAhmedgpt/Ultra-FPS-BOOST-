@@ -57,6 +57,17 @@ class ExampleRobolectricTest {
 
         assertTrue(UpdateChecker.verifySha256(temp, expected))
         assertFalse(UpdateChecker.verifySha256(temp, "0000000000000000"))
+        assertTrue(UpdateChecker.isValidSha256Format(expected))
+        assertFalse(UpdateChecker.isValidSha256Format("not-a-sha256"))
         temp.delete()
+    }
+
+    @Test
+    fun `release config points to owner GitHub Releases manifest over HTTPS`() {
+        assertEquals(
+            "https://github.com/TanvirAhmedgpt/Ultra-FPS-BOOST-/releases/latest/download/update-manifest.json",
+            com.example.model.ReleaseConfig.DEFAULT_MANIFEST_URL
+        )
+        assertTrue(com.example.model.ReleaseConfig.DEFAULT_MANIFEST_URL.startsWith("https://"))
     }
 }
