@@ -1,0 +1,6 @@
+{
+  "name": "ULTRA FPS",
+  "description": "ULTIMATE GAMING PERFORMANCE — Native Android gaming optimization, automatic game detection, floating assistant, and real-time performance monitor by Mohammad Tanvir Ahmed.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

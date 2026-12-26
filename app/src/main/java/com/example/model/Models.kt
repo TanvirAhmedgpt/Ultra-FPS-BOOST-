@@ -1,0 +1,173 @@
+package com.example.model
+
+enum class LanguageMode(val label: String) {
+    MIXED("বাংলা + EN"),
+    ENGLISH("English"),
+    BANGLA("বাংলা")
+}
+
+enum class ThermalLevel(val labelEn: String, val labelBn: String) {
+    NORMAL("Optimal", "স্বাভাবিক"),
+    LIGHT("Warm", "সামান্য গরম"),
+    MODERATE("Moderate", "মাঝারি তাপ"),
+    SEVERE("High Heat", "উচ্চ তাপ"),
+    CRITICAL("Critical", "অতিরিক্ত তাপ"),
+    UNSUPPORTED("N/A", "অসমর্থিত")
+}
+
+data class DeviceProfile(
+    val manufacturer: String,
+    val model: String,
+    val deviceName: String,
+    val androidVersion: String,
+    val sdkInt: Int,
+    val socInfo: String,
+    val abi: String,
+    val cpuCores: Int,
+    val totalRamMb: Long,
+    val currentRefreshRateHz: Float,
+    val maxSupportedRefreshRateHz: Float,
+    val supportedRefreshRates: List<Float>,
+    val gameManagerSupported: Boolean,
+    val gameModeLabel: String,
+    val thermalApiSupported: Boolean,
+    val isHighEndPreset: Boolean,
+    val autoProfileName: String,
+    val autoProfileNameBn: String
+)
+
+data class LiveTelemetry(
+    val timestampMs: Long = System.currentTimeMillis(),
+    val appUiFps: Float = 0f,
+    val frameTimeMs: Float = 0f,
+    val droppedFrames: Int = 0,
+    val totalRamMb: Long = 0L,
+    val availableRamMb: Long = 0L,
+    val usedRamMb: Long = 0L,
+    val ramUsagePercent: Int = 0,
+    val cpuUsagePercent: Int? = null,
+    val cpuAccessNote: String = "OS Restricted (Android 8+)",
+    val gpuUsageNote: String = "Hardware Restricted (No Public API)",
+    val batteryLevel: Int = 0,
+    val batteryTempCelsius: Float = 0f,
+    val batteryVoltageMv: Int = 0,
+    val isCharging: Boolean = false,
+    val displayRefreshRateHz: Float = 60f,
+    val thermalLevel: ThermalLevel = ThermalLevel.UNSUPPORTED,
+    val thermalHeadroom: Float? = null,
+    val networkType: String = "Checking...",
+    val networkPingMs: Int? = null,
+    val networkJitterMs: Int? = null,
+    val networkStatus: String = "Not tested"
+)
+
+enum class OptimizationStepStatus {
+    PENDING,
+    RUNNING,
+    DONE,
+    LIMITED
+}
+
+data class OptimizationStep(
+    val id: String,
+    val titleEn: String,
+    val titleBn: String,
+    val detailEn: String,
+    val detailBn: String,
+    val status: OptimizationStepStatus = OptimizationStepStatus.PENDING,
+    val isSupported: Boolean = true
+)
+
+data class BoostReport(
+    val id: Long = 0L,
+    val timestampMs: Long,
+    val targetGameName: String,
+    val profileApplied: String,
+    val beforeAvailRamMb: Long,
+    val afterAvailRamMb: Long,
+    val beforeTempC: Float,
+    val afterTempC: Float,
+    val beforePingMs: Int?,
+    val afterPingMs: Int?,
+    val beforeThermal: String,
+    val refreshRateHz: Float,
+    val summaryEn: String,
+    val summaryBn: String
+)
+
+data class DetectedGame(
+    val packageName: String,
+    val appName: String,
+    val isPriority: Boolean,
+    val categoryLabel: String,
+    val isKnownEsports: Boolean,
+    val versionName: String,
+    val launchCount: Int = 0,
+    val lastLaunchedMs: Long = 0L
+)
+
+enum class PermissionKey {
+    OVERLAY,
+    USAGE_ACCESS,
+    NOTIFICATIONS,
+    BATTERY_OPTIMIZATION,
+    DND_ACCESS,
+    INSTALL_PACKAGES
+}
+
+data class PermissionItem(
+    val key: PermissionKey,
+    val titleEn: String,
+    val titleBn: String,
+    val descEn: String,
+    val descBn: String,
+    val isGranted: Boolean,
+    val isRequired: Boolean,
+    val isSupportedOnDevice: Boolean = true
+)
+
+data class UpdateManifest(
+    val packageName: String = "",
+    val versionCode: Int = 0,
+    val versionName: String = "",
+    val apkUrl: String = "",
+    val sha256: String = "",
+    val releaseNotes: String = "",
+    val mandatory: Boolean = false,
+    val minSupportedVersion: Int = 1,
+    val releaseDate: String = ""
+)
+
+sealed interface UpdateCheckState {
+    data object Idle : UpdateCheckState
+    data object Checking : UpdateCheckState
+    data object NotConfigured : UpdateCheckState
+    data class UpToDate(val checkedAtMs: Long, val sourceUrl: String) : UpdateCheckState
+    data class UpdateAvailable(val manifest: UpdateManifest) : UpdateCheckState
+    data class Error(val messageEn: String, val messageBn: String) : UpdateCheckState
+}
+
+object AppRoutes {
+    const val SPLASH = "splash"
+    const val DASHBOARD = "dashboard"
+    const val BOOST = "boost"
+    const val GAMES = "games"
+    const val MONITOR = "monitor"
+    const val ASSISTANT = "assistant"
+    const val PERMISSIONS = "permissions"
+    const val UPDATES = "updates"
+    const val DEVELOPER = "developer"
+    const val SETTINGS = "settings"
+    const val PRIVACY = "privacy"
+}
+
+object DeveloperIdentity {
+    const val APP_NAME = "ULTRA FPS"
+    const val TAGLINE = "ULTIMATE GAMING PERFORMANCE"
+    const val NAME = "Mohammad Tanvir Ahmed"
+    const val ROLE = "Founder, Owner & Developer"
+    const val FACEBOOK_URL = "https://www.facebook.com/share/1EwwJv793R/"
+    const val WHATSAPP_NUMBER = "01690150770"
+    const val WHATSAPP_INTL_URL = "https://wa.me/8801690150770"
+    const val COPYRIGHT = "© 2026 ULTRA FPS. All Rights Reserved."
+}

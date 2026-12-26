@@ -1,0 +1,278 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.DeveloperMode
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Policy
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Thermostat
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.data.preferences.UserSettings
+import com.example.model.AppRoutes
+import com.example.model.DeveloperIdentity
+import com.example.model.LanguageMode
+import com.example.ui.components.HudPanel
+import com.example.ui.components.ScreenTopBar
+import com.example.ui.components.localizedText
+import com.example.ui.theme.ElectricCyan
+import com.example.ui.theme.HudBorder
+import com.example.ui.theme.HudCardElevated
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.VoidBlack
+
+@Composable
+fun SettingsScreen(
+    settings: UserSettings,
+    onSetLanguage: (LanguageMode) -> Unit,
+    onSetUiSounds: (Boolean) -> Unit,
+    onSetBgMusic: (Boolean) -> Unit,
+    onSetAutoAssistant: (Boolean) -> Unit,
+    onSetEdgeHandle: (Boolean) -> Unit,
+    onSetThermalGuard: (Boolean) -> Unit,
+    onNavigate: (String) -> Unit,
+    onBack: () -> Unit,
+    contentPadding: PaddingValues
+) {
+    val mode = settings.languageMode
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(contentPadding)
+    ) {
+        ScreenTopBar(
+            title = localizedText(mode, "Settings", "সেটিংস"),
+            subtitle = localizedText(mode, "Audio, Language & Safety Controls", "অডিও, ভাষা ও সেফটি নিয়ন্ত্রণ"),
+            onBack = onBack
+        )
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Language Mode Selector
+            item {
+                HudPanel(borderColor = HudBorder) {
+                    Text(
+                        text = localizedText(mode, "INTERFACE LANGUAGE", "ভাষা নির্বাচন করুন"),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = ElectricCyan
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        LanguageMode.entries.forEach { lang ->
+                            val selected = settings.languageMode == lang
+                            Surface(
+                                color = if (selected) ElectricCyan else HudCardElevated,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, if (selected) ElectricCyan else HudBorder),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { onSetLanguage(lang) }
+                                    .testTag("lang_chip_${lang.name.lowercase()}")
+                            ) {
+                                Text(
+                                    text = lang.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (selected) VoidBlack else TextPrimary,
+                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Audio Controls (with mute & game-active suppression)
+            item {
+                HudPanel(borderColor = HudBorder) {
+                    Text(
+                        text = localizedText(mode, "AUDIO & SOUND FX", "সাউন্ড ও মিউজিক"),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = ElectricCyan
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.VolumeUp,
+                        title = localizedText(mode, "UI Interaction Sounds", "বাটন ক্লিক ও বুস্ট সাউন্ড"),
+                        subtitle = localizedText(mode, "Automatically silenced during active games", "গেম চলাকালীন অটোমেটিক মিউট থাকে"),
+                        checked = settings.uiSoundsEnabled,
+                        onCheckedChange = onSetUiSounds,
+                        testTag = "toggle_ui_sounds"
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.MusicNote,
+                        title = localizedText(mode, "Ambient Background Music", "ব্যাকগ্রাউন্ড অ্যাম্বিয়েন্ট মিউজিক"),
+                        subtitle = localizedText(mode, "Subtle synth pad • Auto-pauses when game starts or minimized", "গেম চালু বা অ্যাপ মিনিমাইজ করলে অটো বন্ধ হয়"),
+                        checked = settings.bgMusicEnabled,
+                        onCheckedChange = onSetBgMusic,
+                        testTag = "toggle_bg_music"
+                    )
+                }
+            }
+
+            // Gaming & Thermal Safety
+            item {
+                HudPanel(borderColor = HudBorder) {
+                    Text(
+                        text = localizedText(mode, "GAMING & SAFETY", "গেমিং ও সুরক্ষা"),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = ElectricCyan
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.Thermostat,
+                        title = localizedText(mode, "Thermal Safety Guard", "থার্মাল সেফটি গার্ড"),
+                        subtitle = localizedText(mode, "Prevents unsafe sustained boost hints when device heats up", "অতিরিক্ত গরম হলে নিরাপদ মোড সক্রিয় রাখে"),
+                        checked = settings.thermalSafetyGuard,
+                        onCheckedChange = onSetThermalGuard,
+                        testTag = "toggle_thermal_guard"
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.Security,
+                        title = localizedText(mode, "Auto-Start Assistant", "অটো ফ্লোটিং অ্যাসিস্ট্যান্ট"),
+                        subtitle = localizedText(mode, "Starts overlay HUD when launching a detected game", "গেম চালু করলে অটো ওভারলে অন হবে"),
+                        checked = settings.autoStartAssistant,
+                        onCheckedChange = onSetAutoAssistant,
+                        testTag = "toggle_auto_assistant"
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.Security,
+                        title = localizedText(mode, "Show Edge Restore Handle", "মিনিমাইজ এজ হ্যান্ডেল"),
+                        subtitle = localizedText(mode, "Tiny discreet edge tab when panel is minimized", "মিনিমাইজ করলে ছোট ট্যাব দেখাবে"),
+                        checked = settings.showEdgeHandle,
+                        onCheckedChange = onSetEdgeHandle,
+                        testTag = "toggle_edge_handle"
+                    )
+                }
+            }
+
+            // Quick navigation links
+            item {
+                HudPanel(borderColor = HudBorder) {
+                    SettingsNavRow(Icons.Rounded.Security, localizedText(mode, "Permission Assistant", "পারমিশন অ্যাসিস্ট্যান্ট")) {
+                        onNavigate(AppRoutes.PERMISSIONS)
+                    }
+                    SettingsNavRow(Icons.Rounded.SystemUpdate, localizedText(mode, "Update Center (Phase 2)", "আপডেট সেন্টার")) {
+                        onNavigate(AppRoutes.UPDATES)
+                    }
+                    SettingsNavRow(Icons.Rounded.Policy, localizedText(mode, "Privacy Policy", "প্রাইভেসি পলিসি")) {
+                        onNavigate(AppRoutes.PRIVACY)
+                    }
+                    SettingsNavRow(Icons.Rounded.DeveloperMode, localizedText(mode, "About Developer", "ডেভেলপার পরিচিতি")) {
+                        onNavigate(AppRoutes.DEVELOPER)
+                    }
+                }
+            }
+
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "${DeveloperIdentity.APP_NAME} • By ${DeveloperIdentity.NAME}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                    Text(
+                        text = DeveloperIdentity.COPYRIGHT,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = ElectricCyan)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+            Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(checkedThumbColor = VoidBlack, checkedTrackColor = ElectricCyan),
+            modifier = Modifier.testTag(testTag)
+        )
+    }
+}
+
+@Composable
+private fun SettingsNavRow(
+    icon: ImageVector,
+    title: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = ElectricCyan)
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(text = title, style = MaterialTheme.typography.titleMedium, color = TextPrimary, modifier = Modifier.weight(1f))
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = TextSecondary)
+    }
+}
