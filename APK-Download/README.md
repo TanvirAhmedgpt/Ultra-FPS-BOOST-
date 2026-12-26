@@ -15,7 +15,7 @@ However, **no GitHub Release has been published yet** (`releases: []`), so `upda
 ### Method A — Fastest Manual Release Test (Right Now!)
 1. Go to `https://github.com/TanvirAhmedgpt/Ultra-FPS-BOOST-/releases/new`
 2. Tag version: `v1.2.0`
-3. Upload **both files** from this folder (`তানভির এপিকে/`):
+3. Upload **both files** from this folder (`APK-Download/`):
    - `ULTRA-FPS-v1.2.0-debug.apk`
    - `update-manifest.json`
 4. Click **Publish release**.
