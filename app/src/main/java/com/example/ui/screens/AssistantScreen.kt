@@ -102,6 +102,10 @@ fun AssistantScreen(
     onResetSensiDpi: () -> Unit,
     onConnectShizuku: () -> Unit,
     onToggleCrosshair: (Boolean) -> Unit,
+    onToggleHeadMarker: (Boolean) -> Unit = {},
+    onToggleDragGuide: (Boolean) -> Unit = {},
+    onChangeDragGuideHeight: (Int) -> Unit = {},
+    onToggleFireButtonGuide: (Boolean) -> Unit = {},
     onSelectCrosshairStyle: (com.example.model.CrosshairStyle) -> Unit,
     onSelectCrosshairColor: (com.example.model.CrosshairColor) -> Unit,
     onChangeCrosshairScale: (Int) -> Unit,
@@ -343,11 +347,11 @@ fun AssistantScreen(
                 }
             }
 
-            // Live Glassmorphism Preview
+            // Live Unified Glassmorphism Preview
             item {
                 HudPanel(borderColor = HudBorder) {
                     Text(
-                        text = localizedText(languageMode, "LIVE GLASS HUD PREVIEW", "ফ্লোটিং HUD প্রিভিউ"),
+                        text = localizedText(languageMode, "UNIFIED PRO HUD PREVIEW", "একক প্রো HUD প্রিভিউ"),
                         style = MaterialTheme.typography.labelLarge,
                         color = ElectricCyan
                     )
@@ -363,24 +367,33 @@ fun AssistantScreen(
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(
                                     Brush.linearGradient(
-                                        listOf(VoidBlack.copy(alpha = 0.94f), HudCardElevated.copy(alpha = 0.85f))
+                                        listOf(VoidBlack.copy(alpha = 0.96f), HudCardElevated.copy(alpha = 0.88f))
                                     )
                                 )
-                                .border(1.dp, ElectricCyan, RoundedCornerShape(18.dp))
+                                .border(1.5.dp, ElectricCyan, RoundedCornerShape(18.dp))
                                 .padding(12.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("ULTRA FPS", fontSize = 11.sp, color = ElectricCyan, fontWeight = FontWeight.Bold)
-                                Text("—  👁  ✕", fontSize = 11.sp, color = TextSecondary)
+                                Text("ULTRA FPS • PRO TURBO", fontSize = 10.5.sp, color = ElectricCyan, fontWeight = FontWeight.Bold)
+                                Text("—  👁  ✕", fontSize = 10.5.sp, color = TextSecondary)
                             }
                             Spacer(modifier = Modifier.height(6.dp))
-                            PreviewRow("HUD FPS", if (telemetry.appUiFps > 0f) "${telemetry.appUiFps.toInt()}" else "--", "FRAME", String.format(Locale.US, "%.1fms", telemetry.frameTimeMs))
-                            PreviewRow("HZ", "${telemetry.displayRefreshRateHz.toInt()}/${telemetry.maxRefreshRateHz.toInt()}", "RAM", "${telemetry.ramUsagePercent}%")
-                            PreviewRow("BAT", "${telemetry.batteryLevel}%", "TEMP", "${telemetry.batteryTempCelsius}°C")
-                            PreviewRow("PING", telemetry.networkPingMs?.let { "${it}ms" } ?: "--", "BOOST", if (boostState.isBoostActive) "ON" else "OFF")
+                            PreviewRow(
+                                "FPS", if (telemetry.appUiFps > 0f) "${telemetry.appUiFps.toInt()}" else "--",
+                                "HZ", "${telemetry.displayRefreshRateHz.toInt()}Hz"
+                            )
+                            PreviewRow(
+                                "TEMP", "${telemetry.batteryTempCelsius.toInt()}°C",
+                                "PING", telemetry.networkPingMs?.let { "${it}ms" } ?: "--"
+                            )
+                            PreviewRow(
+                                settings.weaponClass.shortCode, "GEN/RED/FIRE%",
+                                "DPI", "+${settings.customSensiBoostPct}%"
+                            )
+                            PreviewRow("AIM • RAIL • CAL", "1-TAP", "BOOST", if (boostState.isBoostActive) "ON" else "OFF")
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -394,13 +407,13 @@ fun AssistantScreen(
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(
-                                        text = if (telemetry.appUiFps > 0f) "${telemetry.appUiFps.toInt()}" else "HUD",
+                                        text = if (telemetry.appUiFps > 0f) "${telemetry.appUiFps.toInt()}" else "PRO",
                                         fontSize = 11.sp,
                                         color = ElectricCyan,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "${telemetry.displayRefreshRateHz.toInt()}Hz",
+                                        text = if (settings.customSensiBoostPct > 0) "+${settings.customSensiBoostPct}%" else "HUD",
                                         fontFamily = JetBrainsMonoFamily,
                                         fontSize = 8.sp,
                                         color = TextPrimary
@@ -409,7 +422,7 @@ fun AssistantScreen(
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = localizedText(languageMode, "Draggable\nBubble", "ড্র্যাগেবল\nবাবল"),
+                                text = localizedText(languageMode, "Tap Bubble\nOpens HUD", "বাবল ট্যাপে\nএকই HUD"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextSecondary
                             )
@@ -687,6 +700,51 @@ fun AssistantScreen(
                             value = settings.crosshairOffsetYDp.toFloat(),
                             range = -30f..30f,
                             onChange = { onChangeCrosshairOffsetY(it.toInt()) }
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        ToggleRow(
+                            title = localizedText(languageMode, "Head-Level Lock Target Ring", "হেড-লেভেল লক টার্গেট রিং"),
+                            subtitle = localizedText(
+                                languageMode,
+                                "Shows a subtle green head ring just above center so you keep resting aim at upper chest/neck before dragging.",
+                                "মেইন এইমের একটু উপরে সবুজ হেড-টার্গেট রিং দেখায়—বুক বরাবর রাখলে হালকা ড্র্যাগেই হেডে লাগে।"
+                            ),
+                            checked = settings.headMarkerEnabled,
+                            onCheckedChange = onToggleHeadMarker,
+                            tag = "assistant_head_marker_switch"
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        ToggleRow(
+                            title = localizedText(languageMode, "Vertical Drag-Head Guide Rail", "ভার্টিক্যাল ড্র্যাগ-হেড গাইড লাইন"),
+                            subtitle = localizedText(
+                                languageMode,
+                                "Adds upward chevron alignment rail below the crosshair for straight chest-to-head drag muscle memory.",
+                                "সোজা উপরে ড্র্যাগ করার অভ্যাস গড়তে নিচে হালকা তীর চিহ্ন গাইড দেখায়।"
+                            ),
+                            checked = settings.dragGuideEnabled,
+                            onCheckedChange = onToggleDragGuide,
+                            tag = "assistant_drag_rail_switch"
+                        )
+                        if (settings.dragGuideEnabled) {
+                            ReticleSliderRow(
+                                label = localizedText(languageMode, "Drag Rail Length: ${settings.dragGuideHeightDp}dp", "ড্র্যাগ লাইন দৈর্ঘ্য: ${settings.dragGuideHeightDp}dp"),
+                                value = settings.dragGuideHeightDp.toFloat(),
+                                range = 48f..140f,
+                                onChange = { onChangeDragGuideHeight(it.toInt()) }
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        ToggleRow(
+                            title = localizedText(languageMode, "Fire-Button Sweet-Spot Calibrator", "ফায়ার বাটন পজিশন ক্যালিব্রেটর"),
+                            subtitle = localizedText(
+                                languageMode,
+                                "Shows optimal bottom-right Fire Button circle & drag lane inside Free Fire Custom HUD setup.",
+                                "ফ্রি ফায়ারের Custom HUD-এ Fire বাটনের আদর্শ জায়গা ও সাইজ মাপার গোল গাইড দেখায়।"
+                            ),
+                            checked = settings.fireButtonGuideEnabled,
+                            onCheckedChange = onToggleFireButtonGuide,
+                            tag = "assistant_fire_calibrator_switch"
                         )
                     }
                 }

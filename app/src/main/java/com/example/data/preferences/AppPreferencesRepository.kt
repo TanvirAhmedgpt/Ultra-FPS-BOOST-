@@ -14,6 +14,7 @@ import com.example.model.CrosshairStyle
 import com.example.model.LanguageMode
 import com.example.model.ReleaseConfig
 import com.example.model.SensiPreset
+import com.example.model.WeaponClass
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -47,7 +48,10 @@ data class UserSettings(
     val customSensiBoostPct: Int = 4,
     val updateManifestUrl: String = ReleaseConfig.DEFAULT_MANIFEST_URL,
     val lastUpdateCheckMs: Long = 0L,
-    val lastNotifiedUpdateVersion: Int = 0
+    val lastNotifiedUpdateVersion: Int = 0,
+    val weaponClass: WeaponClass = WeaponClass.ONE_TAP,
+    val headMarkerEnabled: Boolean = true,
+    val fireButtonGuideEnabled: Boolean = false
 )
 
 class AppPreferencesRepository(private val context: Context) {
@@ -81,6 +85,9 @@ class AppPreferencesRepository(private val context: Context) {
         val UPDATE_MANIFEST_URL = stringPreferencesKey("update_manifest_url")
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
         val LAST_NOTIFIED_UPDATE_VER = intPreferencesKey("last_notified_update_ver")
+        val WEAPON_CLASS = stringPreferencesKey("weapon_class")
+        val HEAD_MARKER_ENABLED = booleanPreferencesKey("head_marker_enabled")
+        val FIRE_BUTTON_GUIDE_ENABLED = booleanPreferencesKey("fire_button_guide_enabled")
     }
 
     val settingsFlow: Flow<UserSettings> = context.ultraFpsDataStore.data.map { prefs ->
@@ -93,6 +100,8 @@ class AppPreferencesRepository(private val context: Context) {
         val savedUrl = prefs[Keys.UPDATE_MANIFEST_URL].orEmpty().ifBlank { ReleaseConfig.DEFAULT_MANIFEST_URL }
         val sensiName = prefs[Keys.SENSI_PRESET] ?: SensiPreset.BALANCED.name
         val sensiPreset = runCatching { SensiPreset.valueOf(sensiName) }.getOrDefault(SensiPreset.BALANCED)
+        val weaponName = prefs[Keys.WEAPON_CLASS] ?: WeaponClass.ONE_TAP.name
+        val weaponClass = runCatching { WeaponClass.valueOf(weaponName) }.getOrDefault(WeaponClass.ONE_TAP)
         UserSettings(
             languageMode = lang,
             uiSoundsEnabled = prefs[Keys.UI_SOUNDS] ?: true,
@@ -121,7 +130,10 @@ class AppPreferencesRepository(private val context: Context) {
             customSensiBoostPct = (prefs[Keys.CUSTOM_SENSI_BOOST_PCT] ?: sensiPreset.defaultBoostPct).coerceIn(0, 20),
             updateManifestUrl = savedUrl,
             lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L,
-            lastNotifiedUpdateVersion = prefs[Keys.LAST_NOTIFIED_UPDATE_VER] ?: 0
+            lastNotifiedUpdateVersion = prefs[Keys.LAST_NOTIFIED_UPDATE_VER] ?: 0,
+            weaponClass = weaponClass,
+            headMarkerEnabled = prefs[Keys.HEAD_MARKER_ENABLED] ?: true,
+            fireButtonGuideEnabled = prefs[Keys.FIRE_BUTTON_GUIDE_ENABLED] ?: false
         )
     }
 
@@ -245,5 +257,17 @@ class AppPreferencesRepository(private val context: Context) {
 
     suspend fun setLastNotifiedUpdateVersion(versionCode: Int) {
         context.ultraFpsDataStore.edit { it[Keys.LAST_NOTIFIED_UPDATE_VER] = versionCode }
+    }
+
+    suspend fun setWeaponClass(weaponClass: WeaponClass) {
+        context.ultraFpsDataStore.edit { it[Keys.WEAPON_CLASS] = weaponClass.name }
+    }
+
+    suspend fun setHeadMarkerEnabled(enabled: Boolean) {
+        context.ultraFpsDataStore.edit { it[Keys.HEAD_MARKER_ENABLED] = enabled }
+    }
+
+    suspend fun setFireButtonGuideEnabled(enabled: Boolean) {
+        context.ultraFpsDataStore.edit { it[Keys.FIRE_BUTTON_GUIDE_ENABLED] = enabled }
     }
 }

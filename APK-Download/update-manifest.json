@@ -1,11 +1,11 @@
 {
   "packageName": "com.aistudio.ultrafps.tnaqvx",
-  "versionCode": 11,
-  "versionName": "2.0.0",
-  "apkUrl": "https://github.com/TanvirAhmedgpt/Ultra-FPS-BOOST-/releases/download/v2.0.0/ULTRA-FPS-v2.0.0-debug.apk",
-  "sha256": "bbb6a63a1fd3b3dd73a3e575a6f709f9bda87fa2aac336e8e97d77384c536659",
-  "releaseNotes": "v2.0.0: Fixed mid-game lag & false Sensi popup bug, tuned Anti-Shake Headshot Sensi (4%-13% smooth lift), live Bubble & HUD DPI -/+ quick bar, ROG/Game Turbo animated launch intro & sleek floating side-dock, automatic background update notifications (WorkManager), 1-tap Auto Permission Wizard on launch, and front-and-center Illustrated Guide on Home.",
+  "versionCode": 12,
+  "versionName": "2.1.0",
+  "apkUrl": "https://github.com/TanvirAhmedgpt/Ultra-FPS-BOOST-/releases/download/v2.1.0/ULTRA-FPS-v2.1.0-debug.apk",
+  "sha256": "0eba0226212839addb5fa55768d982da8ae3597959f160d7aeab55c284fa7575",
+  "releaseNotes": "v2.1.0: Single unified Pro ROG Gaming HUD (no split quick-bars), Free Fire Headshot Pro Lab (1-Tap SG / SMG / AR calibrated Gen/Red Dot/2x/4x/Fire% sliders), Dual-Dot Head-Level Lock Reticle + Drag-Head Rail + Fire-Button Custom HUD Calibrator, live DPI -/+ inside unified HUD, and sharper cyber-glass UI.",
   "mandatory": true,
-  "minSupportedVersion": 11,
-  "releaseDate": "2026-12-26"
+  "minSupportedVersion": 12,
+  "releaseDate": "2026-12-27"
 }

@@ -67,6 +67,8 @@ fun BoostScreen(
     onApplySensiNow: () -> Unit,
     onResetSensiDpi: () -> Unit,
     onConnectShizuku: () -> Unit,
+    onSelectWeapon: (com.example.model.WeaponClass) -> Unit = {},
+    onActivateHeadshotMode: (com.example.model.WeaponClass) -> Unit = {},
     onOpenSetupGuide: () -> Unit,
     onOpenDeveloper: () -> Unit = {},
     onBack: () -> Unit,
@@ -140,7 +142,13 @@ fun BoostScreen(
             }
 
             item {
-                FreeFireSensitivityGuideCard(languageMode = languageMode)
+                com.example.ui.components.HeadshotProLabCard(
+                    languageMode = languageMode,
+                    deviceProfile = deviceProfile,
+                    selectedWeapon = settings.weaponClass,
+                    onSelectWeapon = onSelectWeapon,
+                    onActivateHeadshotMode = onActivateHeadshotMode
+                )
             }
 
             item {
@@ -375,44 +383,6 @@ private fun FreeFireNonRootGuideCard(
     }
 }
 
-@Composable
-private fun FreeFireSensitivityGuideCard(languageMode: LanguageMode) {
-    HudPanel(borderColor = ElectricCyan.copy(alpha = 0.5f)) {
-        Text(
-            text = localizedText(
-                languageMode,
-                "Free Fire Safe Sensitivity Guide (Manual)",
-                "ফ্রি ফায়ার সেফ সেন্সিটিভিটি গাইড (ব্যান-মুক্ত)"
-            ),
-            style = MaterialTheme.typography.titleMedium,
-            color = ElectricCyan
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = localizedText(
-                languageMode,
-                "No auto-headshot / macro / cheat is used (those risk permanent Free Fire bans). Adjust these official in-game sliders manually for smoother drag shots:",
-                "কোনো অটো-হেডশট/ম্যাক্রো/হ্যাক ব্যবহার করা হয় না (এতে আইডি ব্যান হয়)। গেমের ভেতর নিজে এই সেন্সিটিভিটি সেট করুন:"
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = TextSecondary
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        ComparisonRow("2–4 GB RAM", "Gen 100 • Red Dot 95", "2x 85 • 4x 75")
-        ComparisonRow("6–8 GB RAM", "Gen 95–100 • Red Dot 90", "2x 80 • 4x 70")
-        ComparisonRow("12 GB+ / 120Hz", "Gen 88–95 • Red Dot 85", "2x 75 • 4x 65")
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = localizedText(
-                languageMode,
-                "Tip: Keep Fire Button size 42–50% and enable Visual Aim & Drag Guide (Free Fire only) in the HUD tab.",
-                "টিপ: Fire Button সাইজ ৪২–৫০% রাখুন এবং HUD ট্যাব থেকে ভিজ্যুয়াল এইম ও ড্র্যাগ গাইড (শুধু ফ্রি ফায়ার) চালু করুন।"
-            ),
-            style = MaterialTheme.typography.labelSmall,
-            color = ElectricCyan.copy(alpha = 0.85f)
-        )
-    }
-}
 
 @Composable
 private fun AdaptiveTierCard(

@@ -112,6 +112,9 @@ fun DashboardScreen(
     onRestoreHud: () -> Unit,
     onOpenBubble: () -> Unit,
     onLaunchGame: (DetectedGame) -> Unit,
+    selectedWeapon: com.example.model.WeaponClass = com.example.model.WeaponClass.ONE_TAP,
+    onSelectWeapon: (com.example.model.WeaponClass) -> Unit = {},
+    onActivateHeadshotMode: (com.example.model.WeaponClass) -> Unit = {},
     onNavigate: (String) -> Unit,
     contentPadding: PaddingValues
 ) {
@@ -285,6 +288,17 @@ fun DashboardScreen(
                 serviceRunning = assistantRunning,
                 onRestoreHud = onRestoreHud,
                 onOpenBubble = onOpenBubble
+            )
+        }
+
+        // Front-and-center Free Fire Headshot Pro Lab (1-Tap Gun Sensi + Aim + DPI Lock)
+        item {
+            com.example.ui.components.HeadshotProLabCard(
+                languageMode = languageMode,
+                deviceProfile = profile,
+                selectedWeapon = selectedWeapon,
+                onSelectWeapon = onSelectWeapon,
+                onActivateHeadshotMode = onActivateHeadshotMode
             )
         }
 

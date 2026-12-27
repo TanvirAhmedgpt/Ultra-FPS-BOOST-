@@ -19,6 +19,7 @@ class FloatingCrosshairView(
     private var colorSpec: CrosshairColor = CrosshairColor.CYAN,
     private var dragGuideEnabled: Boolean = false,
     private var dragGuideHeightDp: Int = 88,
+    private var headMarkerEnabled: Boolean = true,
     private var scalePercent: Int = 100,
     private var alphaPercent: Int = 90
 ) : View(context) {
@@ -65,6 +66,12 @@ class FloatingCrosshairView(
         strokeCap = Paint.Cap.ROUND
     }
 
+    private val headLockRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = withAlpha(0xFF00E676.toInt(), (alphaPercent * 0.70f).toInt())
+        strokeWidth = dp(1.3f)
+        style = Paint.Style.STROKE
+    }
+
     private val chevronPath = Path()
 
     fun updateConfig(
@@ -72,6 +79,7 @@ class FloatingCrosshairView(
         newColor: CrosshairColor,
         newDragGuideEnabled: Boolean,
         newDragGuideHeightDp: Int,
+        newHeadMarkerEnabled: Boolean,
         newScalePercent: Int,
         newAlphaPercent: Int
     ) {
@@ -79,6 +87,7 @@ class FloatingCrosshairView(
             colorSpec == newColor &&
             dragGuideEnabled == newDragGuideEnabled &&
             dragGuideHeightDp == newDragGuideHeightDp &&
+            headMarkerEnabled == newHeadMarkerEnabled &&
             scalePercent == newScalePercent &&
             alphaPercent == newAlphaPercent
         ) return
@@ -87,6 +96,7 @@ class FloatingCrosshairView(
         colorSpec = newColor
         dragGuideEnabled = newDragGuideEnabled
         dragGuideHeightDp = newDragGuideHeightDp
+        headMarkerEnabled = newHeadMarkerEnabled
         scalePercent = newScalePercent.coerceIn(70, 150)
         alphaPercent = newAlphaPercent.coerceIn(35, 100)
 
@@ -97,6 +107,7 @@ class FloatingCrosshairView(
         guideLinePaint.color = withAlpha(base, (alphaPercent * 0.62f).toInt())
         guideTickPaint.color = withAlpha(base, (alphaPercent * 0.75f).toInt())
         headBracketPaint.color = withAlpha(base, (alphaPercent * 0.50f).toInt())
+        headLockRingPaint.color = withAlpha(0xFF00E676.toInt(), (alphaPercent * 0.70f).toInt())
         invalidate()
     }
 
@@ -109,6 +120,16 @@ class FloatingCrosshairView(
         val arm = dp(9f) * s
         val ringR = dp(8f) * s
         val dotR = dp(2.4f) * s
+
+        // Subtle Head-Zone Lock Target Ring slightly above center reticle:
+        // keeps player resting the main reticle at upper chest/neck before dragging up
+        if (headMarkerEnabled) {
+            val headY = (cy - dp(15f) * s).coerceAtLeast(dp(7f))
+            val headR = dp(4.2f) * s
+            canvas.drawCircle(cx, headY, headR, headLockRingPaint)
+            canvas.drawPoint(cx, headY, fillPaint)
+            canvas.drawLine(cx, headY + headR + dp(1.5f), cx, cy - dp(4f) * s, headBracketPaint)
+        }
 
         // Optional purely-visual Drag-Head alignment rail (below crosshair)
         if (dragGuideEnabled) {

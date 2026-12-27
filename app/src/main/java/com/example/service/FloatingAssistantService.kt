@@ -61,14 +61,13 @@ class FloatingAssistantService : Service() {
 
     private var panelRefs: HudPanelRefs? = null
     private var bubbleRefs: HudBubbleRefs? = null
-    private var bubbleQuickBarRefs: HudBubbleQuickBarRefs? = null
     private var edgeBarRefs: HudEdgeBarRefs? = null
     private var welcomeBannerView: android.view.View? = null
     private var welcomeBannerHideJob: Job? = null
     private var crosshairView: FloatingCrosshairView? = null
+    private var fireZoneGuideView: FloatingFireZoneGuideView? = null
     private var panelParams: WindowManager.LayoutParams? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
-    private var bubbleQuickBarParams: WindowManager.LayoutParams? = null
     private var edgeBarParams: WindowManager.LayoutParams? = null
 
     private var monitorJob: Job? = null
@@ -89,6 +88,9 @@ class FloatingAssistantService : Service() {
     private var crosshairColor: com.example.model.CrosshairColor = com.example.model.CrosshairColor.CYAN
     private var dragGuideEnabled: Boolean = false
     private var dragGuideHeightDp: Int = 88
+    private var headMarkerEnabled: Boolean = true
+    private var fireButtonGuideEnabled: Boolean = false
+    private var weaponClass: com.example.model.WeaponClass = com.example.model.WeaponClass.ONE_TAP
     private var crosshairScale: Int = 100
     private var crosshairAlpha: Int = 90
     private var crosshairOffsetYDp: Int = 0
@@ -250,6 +252,9 @@ class FloatingAssistantService : Service() {
                 crosshairColor = s.crosshairColor
                 dragGuideEnabled = s.dragGuideEnabled
                 dragGuideHeightDp = s.dragGuideHeightDp
+                headMarkerEnabled = s.headMarkerEnabled
+                fireButtonGuideEnabled = s.fireButtonGuideEnabled
+                weaponClass = s.weaponClass
                 crosshairScale = s.crosshairScale
                 crosshairAlpha = s.crosshairAlpha
                 crosshairOffsetYDp = s.crosshairOffsetYDp
@@ -264,6 +269,7 @@ class FloatingAssistantService : Service() {
                     positionsLoaded = true
                 }
                 syncCrosshairVisibility(_detectedActiveGame.value)
+                syncFireZoneGuideVisibility(_detectedActiveGame.value)
                 refreshPanelUI()
             }
         }
@@ -446,7 +452,6 @@ class FloatingAssistantService : Service() {
     private fun showExpandedPanel() {
         if (!PermissionHelper.canDrawOverlays(this)) return
 
-        removeBubbleQuickBar()
         removeBubbleView()
         removeEdgeBarView()
         edgeBarAutoShown = false
@@ -476,14 +481,14 @@ class FloatingAssistantService : Service() {
             onTrim = {
                 System.gc()
                 val snap = telemetryMonitor?.captureTelemetry()
-                refsSafeUpdateProfile("Safe trim done • ${snap?.availableRamMb ?: "--"} MB free")
+                refsSafeUpdateProfile("Trim done • ${snap?.availableRamMb ?: "--"} MB free")
                 refreshPanelUI()
             },
             onPing = {
                 refsSafeUpdatePing("...")
                 scope.launch {
                     val res = telemetryMonitor?.measureNetworkLatency(samples = 2)
-                    latestPingText = res?.avgPingMs?.let { "${it} ms" } ?: "Offline"
+                    latestPingText = res?.avgPingMs?.let { "${it}ms" } ?: "Offline"
                     refsSafeUpdatePing(latestPingText)
                 }
             },
@@ -506,8 +511,62 @@ class FloatingAssistantService : Service() {
                 crosshairEnabled = next
                 scope.launch { (application as UltraFpsApp).container.preferences.setCrosshairEnabled(next) }
                 syncCrosshairVisibility(_detectedActiveGame.value)
-                Toast.makeText(this, if (next) "Visual Aim ON (Free Fire)" else "Visual Aim OFF", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, if (next) "Headshot Aim ON (Free Fire)" else "Visual Aim OFF", Toast.LENGTH_SHORT).show()
                 refreshPanelUI()
+            },
+            onToggleRail = {
+                val nextRail = !dragGuideEnabled
+                dragGuideEnabled = nextRail
+                if (nextRail && !crosshairEnabled) {
+                    crosshairEnabled = true
+                    scope.launch { (application as UltraFpsApp).container.preferences.setCrosshairEnabled(true) }
+                }
+                scope.launch { (application as UltraFpsApp).container.preferences.setDragGuideEnabled(nextRail) }
+                syncCrosshairVisibility(_detectedActiveGame.value)
+                Toast.makeText(this, if (nextRail) "Drag-Head Rail ON" else "Drag Rail OFF", Toast.LENGTH_SHORT).show()
+                refreshPanelUI()
+            },
+            onToggleFireCal = {
+                val nextCal = !fireButtonGuideEnabled
+                fireButtonGuideEnabled = nextCal
+                scope.launch { (application as UltraFpsApp).container.preferences.setFireButtonGuideEnabled(nextCal) }
+                syncFireZoneGuideVisibility(_detectedActiveGame.value)
+                Toast.makeText(
+                    this,
+                    if (nextCal) "Fire-Button Calibrator ON (Custom HUD)" else "Fire-Button Calibrator OFF",
+                    Toast.LENGTH_SHORT
+                ).show()
+                refreshPanelUI()
+            },
+            onCycleWeapon = {
+                val nextWeapon = weaponClass.next()
+                weaponClass = nextWeapon
+                val prof = telemetryMonitor?.readDeviceProfile()
+                val plan = if (prof != null) {
+                    com.example.engine.WeaponSensiEngine.calculate(prof, nextWeapon)
+                } else {
+                    com.example.engine.WeaponSensiEngine.calculate(6_000L, 60f, nextWeapon)
+                }
+                sensiPreset = plan.recommendedPreset
+                customSensiBoostPct = plan.recommendedBoostPct
+                val app = application as UltraFpsApp
+                scope.launch {
+                    app.container.preferences.setWeaponClass(nextWeapon)
+                    app.container.preferences.setSensiPreset(plan.recommendedPreset)
+                    app.container.preferences.setCustomSensiBoostPct(plan.recommendedBoostPct)
+                    app.container.sensiManager.applySensiPreset(
+                        preset = plan.recommendedPreset,
+                        customBoostPct = plan.recommendedBoostPct,
+                        targetGamePackage = _detectedActiveGame.value
+                    )
+                    Toast.makeText(
+                        this@FloatingAssistantService,
+                        "${nextWeapon.labelEn}: Gen ${plan.general} • Red ${plan.redDot} • Fire ${plan.fireButtonSizePct}%",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    refreshPanelUI()
+                    refreshBubbleUI()
+                }
             },
             onCycleSensi = {
                 val nextPreset = sensiPreset.next()
@@ -548,7 +607,7 @@ class FloatingAssistantService : Service() {
             }
         )
 
-        val panelWidth = dp(236)
+        val panelWidth = dp(248)
         val startX = if (savedPanelX >= 0) savedPanelX.coerceIn(0, (screenWidth() - panelWidth).coerceAtLeast(0)) else defaultPanelX()
         val startY = if (savedPanelY >= 0) savedPanelY.coerceIn(dp(24), (screenHeight() - dp(180)).coerceAtLeast(dp(24))) else defaultPanelY()
 
@@ -685,7 +744,6 @@ class FloatingAssistantService : Service() {
                     params.x = (initX + dx).toInt().coerceIn(0, (screenWidth() - bubbleSize).coerceAtLeast(0))
                     params.y = (initY + dy).toInt().coerceIn(dp(24), (screenHeight() - bubbleSize - dp(24)).coerceAtLeast(dp(24)))
                     runCatching { windowManager?.updateViewLayout(refs.root, params) }
-                    if (moved) removeBubbleQuickBar()
                     true
                 }
                 MotionEvent.ACTION_UP -> {
@@ -697,8 +755,8 @@ class FloatingAssistantService : Service() {
                             (application as UltraFpsApp).container.preferences.saveBubblePosition(params.x, params.y)
                         }
                     } else {
-                        // Tap toggles Quick DPI +/- Pill right beside the bubble!
-                        toggleBubbleQuickBar()
+                        // Tapping the single Bubble opens the unified Pro HUD directly
+                        showExpandedPanel()
                     }
                     true
                 }
@@ -732,7 +790,6 @@ class FloatingAssistantService : Service() {
      */
     private fun hideAllOverlayViewsKeepServiceAlive(showHintToast: Boolean) {
         removePanelView()
-        removeBubbleQuickBar()
         removeBubbleView()
         removeEdgeBarView()
         edgeBarAutoShown = false
@@ -792,24 +849,27 @@ class FloatingAssistantService : Service() {
         val boost = boostController?.state?.value
 
         val boostActive = boost?.isBoostActive == true
-        refs.profileText.text = boost?.activeProfileName ?: "Standby"
-        refs.fpsValue.text = if (snap.appUiFps > 0f) "${snap.appUiFps.toInt()} FPS" else "--"
-        refs.frameTimeValue.text = if (snap.frameTimeMs > 0f) {
-            String.format(Locale.US, "%.1f ms", snap.frameTimeMs)
-        } else "-- ms"
-        refs.hzValue.text = "${snap.displayRefreshRateHz.toInt()}/${snap.maxRefreshRateHz.toInt()} Hz"
-        refs.ramValue.text = "${snap.ramUsagePercent}% (${snap.availableRamMb}M)"
-        refs.batteryValue.text = "${snap.batteryLevel}%${if (snap.isCharging) " ⚡" else ""}"
-        refs.tempValue.text = "${snap.batteryTempCelsius}°C"
+        refs.profileText.text = boost?.activeProfileName ?: "Headshot Lock Ready"
+        refs.fpsValue.text = if (snap.appUiFps > 0f) "${snap.appUiFps.toInt()}" else "--"
+        refs.hzValue.text = "${snap.displayRefreshRateHz.toInt()}"
+        refs.tempValue.text = "${snap.batteryTempCelsius.toInt()}°C"
         refs.pingValue.text = latestPingText
-        refs.boostStatusValue.text = if (boostActive) "ON" else "OFF"
-        refs.boostStatusValue.setTextColor(
-            Color.parseColor(if (boostActive) FloatingHudViews.COLOR_EMERALD else FloatingHudViews.COLOR_TEXT_SECONDARY)
-        )
+
+        // Update calibrated Free Fire Weapon Sensi readout inside HUD
+        val prof = telemetryMonitor?.readDeviceProfile()
+        val weaponPlan = if (prof != null) {
+            com.example.engine.WeaponSensiEngine.calculate(prof, weaponClass)
+        } else {
+            com.example.engine.WeaponSensiEngine.calculate(6_000L, snap.maxRefreshRateHz, weaponClass)
+        }
+        refs.weaponBadgeButton.text = "${weaponClass.shortCode} ↻"
+        refs.weaponSensiLineText.text = "GEN ${weaponPlan.general} • RED ${weaponPlan.redDot} • 2X ${weaponPlan.scope2x} • FIRE ${weaponPlan.fireButtonSizePct}%"
+
         FloatingHudViews.styleBoostButton(refs.boostToggleButton, this, boostActive)
         val dndOn = boost?.autoDndApplied == true
-        FloatingHudViews.styleQuickToggle(refs.dndQuickButton, this, "DND", dndOn, FloatingHudViews.COLOR_AMBER)
         FloatingHudViews.styleQuickToggle(refs.aimQuickButton, this, "AIM", crosshairEnabled, FloatingHudViews.COLOR_CYAN)
+        FloatingHudViews.styleQuickToggle(refs.railQuickButton, this, "RAIL", dragGuideEnabled, FloatingHudViews.COLOR_EMERALD)
+        FloatingHudViews.styleQuickToggle(refs.calQuickButton, this, "CAL", fireButtonGuideEnabled, FloatingHudViews.COLOR_AMBER)
         val sensiActive = sensiPreset != com.example.model.SensiPreset.OFF
         FloatingHudViews.styleQuickToggle(
             button = refs.sensiQuickButton,
@@ -818,7 +878,8 @@ class FloatingAssistantService : Service() {
             isActive = sensiActive,
             activeHex = FloatingHudViews.COLOR_PURPLE
         )
-        refs.sensiQuickButton.text = if (!sensiActive) "SEN OFF" else sensiPreset.shortCode
+        FloatingHudViews.styleQuickToggle(refs.dndQuickButton, this, "DND", dndOn, FloatingHudViews.COLOR_AMBER)
+
         val app = application as UltraFpsApp
         val sState = app.container.sensiManager.state.value
         val activeDpi = com.example.engine.SensiMath.computeSafeGamingDensity(sState.baseDensityDpi, customSensiBoostPct)
@@ -845,37 +906,25 @@ class FloatingAssistantService : Service() {
     }
 
     private fun refreshBubbleUI() {
-        val app = application as UltraFpsApp
-        val sState = app.container.sensiManager.state.value
-        val refs = bubbleRefs
-        if (refs != null) {
-            val snap = telemetryMonitor?.captureTelemetry()
-            val boostActive = boostController?.state?.value?.isBoostActive == true
-            refs.labelText.text = if (snap != null && snap.appUiFps > 0f) "${snap.appUiFps.toInt()}" else "HUD"
-            refs.subText.text = if (customSensiBoostPct > 0 && sensiPreset != com.example.model.SensiPreset.OFF) {
-                "+${customSensiBoostPct}%"
-            } else {
-                "${snap?.displayRefreshRateHz?.toInt() ?: 60}Hz"
-            }
-            val ringColor = when {
-                (snap?.batteryTempCelsius ?: 0f) >= 42f || snap?.thermalLevel == ThermalLevel.CRITICAL -> FloatingHudViews.COLOR_CRIMSON
-                snap?.isPowerSaveMode == true || snap?.thermalLevel == ThermalLevel.MODERATE -> FloatingHudViews.COLOR_AMBER
-                boostActive -> FloatingHudViews.COLOR_EMERALD
-                else -> FloatingHudViews.COLOR_CYAN
-            }
-            refs.background.setStroke(dp(2), Color.parseColor(ringColor))
-            (refs.statusDot.background as? GradientDrawable)?.setColor(
-                Color.parseColor(if (boostActive) FloatingHudViews.COLOR_EMERALD else FloatingHudViews.COLOR_TEXT_SECONDARY)
-            )
+        val refs = bubbleRefs ?: return
+        val snap = telemetryMonitor?.captureTelemetry()
+        val boostActive = boostController?.state?.value?.isBoostActive == true
+        refs.labelText.text = if (snap != null && snap.appUiFps > 0f) "${snap.appUiFps.toInt()}" else "PRO"
+        refs.subText.text = if (customSensiBoostPct > 0 && sensiPreset != com.example.model.SensiPreset.OFF) {
+            "+${customSensiBoostPct}%"
+        } else {
+            "${snap?.displayRefreshRateHz?.toInt() ?: 60}Hz"
         }
-        bubbleQuickBarRefs?.let { bar ->
-            val targetDpi = com.example.engine.SensiMath.computeSafeGamingDensity(sState.baseDensityDpi, customSensiBoostPct)
-            bar.valueText.text = if (customSensiBoostPct == 0 || sensiPreset == com.example.model.SensiPreset.OFF) {
-                "OFF"
-            } else {
-                "+${customSensiBoostPct}% ($targetDpi)"
-            }
+        val ringColor = when {
+            (snap?.batteryTempCelsius ?: 0f) >= 42f || snap?.thermalLevel == ThermalLevel.CRITICAL -> FloatingHudViews.COLOR_CRIMSON
+            snap?.isPowerSaveMode == true || snap?.thermalLevel == ThermalLevel.MODERATE -> FloatingHudViews.COLOR_AMBER
+            boostActive -> FloatingHudViews.COLOR_EMERALD
+            else -> FloatingHudViews.COLOR_CYAN
         }
+        refs.background.setStroke(dp(2), Color.parseColor(ringColor))
+        (refs.statusDot.background as? GradientDrawable)?.setColor(
+            Color.parseColor(if (boostActive) FloatingHudViews.COLOR_EMERALD else FloatingHudViews.COLOR_TEXT_SECONDARY)
+        )
     }
 
     private fun adjustDpiFromHud(deltaPct: Int) {
@@ -929,70 +978,6 @@ class FloatingAssistantService : Service() {
             refreshPanelUI()
             refreshBubbleUI()
         }
-    }
-
-    private fun toggleBubbleQuickBar() {
-        if (bubbleQuickBarRefs != null) {
-            removeBubbleQuickBar()
-            return
-        }
-        if (!PermissionHelper.canDrawOverlays(this)) {
-            showExpandedPanel()
-            return
-        }
-        val refs = FloatingHudViews.buildBubbleQuickBar(
-            context = this,
-            onDpiMinus = { adjustDpiFromHud(-2) },
-            onDpiPlus = { adjustDpiFromHud(2) },
-            onResetDpi = { resetDpiFromHud() },
-            onOpenFullHud = { showExpandedPanel() }
-        )
-        val bParams = bubbleParams
-        val barWidth = dp(248)
-        val barHeight = dp(44)
-        val bx = bParams?.x ?: defaultBubbleX()
-        val by = bParams?.y ?: defaultBubbleY()
-        val targetX = if (bx > screenWidth() / 2) {
-            (bx - barWidth - dp(8)).coerceAtLeast(dp(8))
-        } else {
-            (bx + dp(64)).coerceAtMost((screenWidth() - barWidth - dp(8)).coerceAtLeast(dp(8)))
-        }
-        val targetY = (by + dp(7)).coerceIn(dp(24), (screenHeight() - barHeight - dp(24)).coerceAtLeast(dp(24)))
-
-        val params = WindowManager.LayoutParams(
-            barWidth,
-            barHeight,
-            overlayType(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = targetX
-            y = targetY
-        }
-
-        refs.root.alpha = 0f
-        refs.root.scaleX = 0.85f
-        refs.root.scaleY = 0.85f
-        bubbleQuickBarRefs = refs
-        bubbleQuickBarParams = params
-        runCatching {
-            windowManager?.addView(refs.root, params)
-            refs.root.animate()
-                .alpha(1f)
-                .scaleX(1f)
-                .scaleY(1f)
-                .setDuration(180L)
-                .setInterpolator(DecelerateInterpolator())
-                .start()
-        }
-        refreshBubbleUI()
-    }
-
-    private fun removeBubbleQuickBar() {
-        bubbleQuickBarRefs?.root?.let { runCatching { windowManager?.removeView(it) } }
-        bubbleQuickBarRefs = null
-        bubbleQuickBarParams = null
     }
 
     private fun startTelemetryLoop() {
@@ -1081,6 +1066,7 @@ class FloatingAssistantService : Service() {
             updateNotification()
         }
         syncCrosshairVisibility(activePkg)
+        syncFireZoneGuideVisibility(activePkg)
     }
 
     private fun onGameExited() {
@@ -1088,6 +1074,7 @@ class FloatingAssistantService : Service() {
         app.container.soundEffects.setGameActive(false)
         _detectedActiveGame.value = null
         syncCrosshairVisibility(null)
+        syncFireZoneGuideVisibility(null)
 
         if (lastAutoDetectedGamePkg != null) {
             lastAutoDetectedGamePkg = null
@@ -1116,9 +1103,9 @@ class FloatingAssistantService : Service() {
         val snap = telemetryMonitor?.captureTelemetry()
         val hzLabel = "${snap?.displayRefreshRateHz?.toInt() ?: 60}Hz"
         val sensiLabel = if (sensiPreset != com.example.model.SensiPreset.OFF) {
-            "Sensi ${sensiPreset.labelEn}"
+            "${weaponClass.shortCode} • +${customSensiBoostPct}%"
         } else {
-            "Safe Mode"
+            "${weaponClass.shortCode} • Safe"
         }
         val banner = FloatingHudViews.buildGameSpaceWelcomeBanner(
             context = this,
@@ -1169,7 +1156,7 @@ class FloatingAssistantService : Service() {
 
         val refs = FloatingHudViews.buildGameSpaceEdgeBar(this)
         val barWidth = dp(26)
-        val barHeight = dp(90)
+        val barHeight = dp(94)
         val startY = if (savedBubbleY >= 0) {
             savedBubbleY.coerceIn(dp(40), (screenHeight() - barHeight - dp(40)).coerceAtLeast(dp(40)))
         } else {
@@ -1205,7 +1192,7 @@ class FloatingAssistantService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX - downX
                     val dy = event.rawY - downY
-                    // Swipe left opens the full Game Space HUD immediately
+                    // Swipe left opens the single unified Pro Game Space HUD immediately
                     if (dx < -dp(24)) {
                         removeEdgeBarView()
                         edgeBarAutoShown = false
@@ -1223,7 +1210,7 @@ class FloatingAssistantService : Service() {
                     if (draggedVert) {
                         savedBubbleY = params.y
                     } else {
-                        // Tap opens full Gaming HUD
+                        // Tap opens the single unified Pro Gaming HUD
                         removeEdgeBarView()
                         edgeBarAutoShown = false
                         showExpandedPanel()
@@ -1263,7 +1250,7 @@ class FloatingAssistantService : Service() {
             removeCrosshairView()
             return
         }
-        val layoutKey = "$dragGuideEnabled:$dragGuideHeightDp:$crosshairOffsetYDp"
+        val layoutKey = "$dragGuideEnabled:$dragGuideHeightDp:$headMarkerEnabled:$crosshairOffsetYDp"
         val existing = crosshairView
         if (existing != null && lastCrosshairLayoutKey == layoutKey) {
             existing.updateConfig(
@@ -1271,6 +1258,7 @@ class FloatingAssistantService : Service() {
                 newColor = crosshairColor,
                 newDragGuideEnabled = dragGuideEnabled,
                 newDragGuideHeightDp = dragGuideHeightDp,
+                newHeadMarkerEnabled = headMarkerEnabled,
                 newScalePercent = crosshairScale,
                 newAlphaPercent = crosshairAlpha
             )
@@ -1286,11 +1274,12 @@ class FloatingAssistantService : Service() {
             colorSpec = crosshairColor,
             dragGuideEnabled = dragGuideEnabled,
             dragGuideHeightDp = dragGuideHeightDp,
+            headMarkerEnabled = headMarkerEnabled,
             scalePercent = crosshairScale,
             alphaPercent = crosshairAlpha
         )
         val widthPx = if (dragGuideEnabled) dp(84) else dp(52)
-        val heightPx = if (dragGuideEnabled) dp(52 + dragGuideHeightDp) else dp(52)
+        val heightPx = if (dragGuideEnabled) dp(64 + dragGuideHeightDp) else dp(64)
         // Shift Y so the reticle dot stays aligned to exact screen center (cy = 28dp when drag guide is active)
         val anchorShiftPx = if (dragGuideEnabled) (heightPx / 2 - dp(28)) else 0
         val params = WindowManager.LayoutParams(
@@ -1314,6 +1303,48 @@ class FloatingAssistantService : Service() {
         crosshairView?.let { runCatching { windowManager?.removeView(it) } }
         crosshairView = null
         lastCrosshairLayoutKey = ""
+    }
+
+    private fun syncFireZoneGuideVisibility(activePackage: String?) {
+        val shouldShow = fireButtonGuideEnabled &&
+            PermissionHelper.canDrawOverlays(this) &&
+            GameDetector.isFreeFirePackage(activePackage)
+        if (!shouldShow) {
+            removeFireZoneGuideView()
+            return
+        }
+        val prof = telemetryMonitor?.readDeviceProfile()
+        val plan = if (prof != null) {
+            com.example.engine.WeaponSensiEngine.calculate(prof, weaponClass)
+        } else {
+            com.example.engine.WeaponSensiEngine.calculate(6_000L, 60f, weaponClass)
+        }
+        val existing = fireZoneGuideView
+        if (existing != null) {
+            existing.updateFirePct(plan.fireButtonSizePct)
+            return
+        }
+        val view = FloatingFireZoneGuideView(this, recommendedFirePct = plan.fireButtonSizePct)
+        val params = WindowManager.LayoutParams(
+            dp(96),
+            dp(168),
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.END
+            x = dp(52)
+            y = dp(42)
+        }
+        fireZoneGuideView = view
+        runCatching { windowManager?.addView(view, params) }
+    }
+
+    private fun removeFireZoneGuideView() {
+        fireZoneGuideView?.let { runCatching { windowManager?.removeView(it) } }
+        fireZoneGuideView = null
     }
 
     private fun removePanelView() {
@@ -1408,10 +1439,10 @@ class FloatingAssistantService : Service() {
         telemetryMonitor?.stopFrameMonitoring(FRAME_CONSUMER_ID)
         removeWelcomeBanner()
         removePanelView()
-        removeBubbleQuickBar()
         removeBubbleView()
         removeEdgeBarView()
         removeCrosshairView()
+        removeFireZoneGuideView()
         _isRunning.value = false
         _isMinimized.value = false
         _detectedActiveGame.value = null

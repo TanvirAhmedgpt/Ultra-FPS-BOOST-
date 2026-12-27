@@ -238,27 +238,33 @@ fun UltraFpsAppShell(
                     containerColor = Color.Transparent,
                     bottomBar = {
                         if (showChrome) {
-                            NavigationBar(containerColor = ObsidianSurface.copy(alpha = 0.96f)) {
-                                primaryTabs.forEach { tab ->
-                                    val selected = currentRoute == tab.route
-                                    NavigationBarItem(
-                                        selected = selected,
-                                        onClick = { navigateToTab(tab.route) },
-                                        icon = {
-                                            Icon(
-                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                contentDescription = tab.label
+                            androidx.compose.foundation.layout.Column {
+                                androidx.compose.material3.HorizontalDivider(
+                                    thickness = 1.dp,
+                                    color = ElectricCyan.copy(alpha = 0.35f)
+                                )
+                                NavigationBar(containerColor = ObsidianSurface.copy(alpha = 0.97f)) {
+                                    primaryTabs.forEach { tab ->
+                                        val selected = currentRoute == tab.route
+                                        NavigationBarItem(
+                                            selected = selected,
+                                            onClick = { navigateToTab(tab.route) },
+                                            icon = {
+                                                Icon(
+                                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                    contentDescription = tab.label
+                                                )
+                                            },
+                                            label = { Text(tab.label) },
+                                            colors = NavigationBarItemDefaults.colors(
+                                                selectedIconColor = VoidBlack,
+                                                selectedTextColor = ElectricCyan,
+                                                indicatorColor = ElectricCyan,
+                                                unselectedIconColor = TextSecondary,
+                                                unselectedTextColor = TextSecondary
                                             )
-                                        },
-                                        label = { Text(tab.label) },
-                                        colors = NavigationBarItemDefaults.colors(
-                                            selectedIconColor = VoidBlack,
-                                            selectedTextColor = ElectricCyan,
-                                            indicatorColor = ElectricCyan,
-                                            unselectedIconColor = TextSecondary,
-                                            unselectedTextColor = TextSecondary
                                         )
-                                    )
+                                    }
                                 }
                             }
                         }
@@ -405,6 +411,9 @@ private fun UltraFpsNavHost(
                 onRestoreHud = { viewModel.restoreFloatingHud(context) },
                 onOpenBubble = { viewModel.minimizeFloatingHud(context) },
                 onLaunchGame = { game -> viewModel.launchGame(context, game) },
+                selectedWeapon = settings.weaponClass,
+                onSelectWeapon = { viewModel.setWeaponClass(it) },
+                onActivateHeadshotMode = { viewModel.activateHeadshotProMode(context, it) },
                 onNavigate = onNavigate,
                 contentPadding = contentPadding
             )
@@ -431,6 +440,8 @@ private fun UltraFpsNavHost(
                 onApplySensiNow = { viewModel.applyCurrentSensiNow() },
                 onResetSensiDpi = { viewModel.emergencyResetSystemDpi() },
                 onConnectShizuku = { viewModel.requestOrConnectShizuku() },
+                onSelectWeapon = { viewModel.setWeaponClass(it) },
+                onActivateHeadshotMode = { viewModel.activateHeadshotProMode(context, it) },
                 onOpenSetupGuide = { onNavigate(AppRoutes.GUIDE) },
                 onOpenDeveloper = { onNavigate(AppRoutes.DEVELOPER) },
                 onBack = { navController.popBackStack() },
@@ -496,6 +507,10 @@ private fun UltraFpsNavHost(
                 onResetSensiDpi = { viewModel.emergencyResetSystemDpi() },
                 onConnectShizuku = { viewModel.requestOrConnectShizuku() },
                 onToggleCrosshair = { viewModel.setCrosshairEnabled(it) },
+                onToggleHeadMarker = { viewModel.setHeadMarkerEnabled(it) },
+                onToggleDragGuide = { viewModel.setDragGuideEnabled(it) },
+                onChangeDragGuideHeight = { viewModel.setDragGuideHeightDp(it) },
+                onToggleFireButtonGuide = { viewModel.setFireButtonGuideEnabled(it) },
                 onSelectCrosshairStyle = { viewModel.setCrosshairStyle(it) },
                 onSelectCrosshairColor = { viewModel.setCrosshairColor(it) },
                 onChangeCrosshairScale = { viewModel.setCrosshairScale(it) },

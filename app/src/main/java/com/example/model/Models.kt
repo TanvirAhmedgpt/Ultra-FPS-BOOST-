@@ -203,6 +203,58 @@ enum class SensiPreset(
     }
 }
 
+enum class WeaponClass(
+    val labelEn: String,
+    val labelBn: String,
+    val shortCode: String,
+    val subtitleEn: String,
+    val subtitleBn: String
+) {
+    ONE_TAP(
+        labelEn = "1-Tap / SG",
+        labelBn = "১-ট্যাপ / শটগান",
+        shortCode = "1-TAP",
+        subtitleEn = "M1887 • Desert Eagle • Woodpecker",
+        subtitleBn = "M1887 • ডেজার্ট ঈগল • উডপেকার"
+    ),
+    SMG_DRAG(
+        labelEn = "SMG Drag",
+        labelBn = "SMG ড্র্যাগ",
+        shortCode = "SMG",
+        subtitleEn = "MP40 • UMP • Thompson • MAC10",
+        subtitleBn = "MP40 • UMP • থম্পসন"
+    ),
+    AR_PRECISION(
+        labelEn = "AR / Scope",
+        labelBn = "AR / স্কোপ",
+        shortCode = "AR",
+        subtitleEn = "SCAR • AK47 • XM8 • Groza",
+        subtitleBn = "SCAR • AK47 • XM8 • গ্রোজা"
+    );
+
+    fun next(): WeaponClass = when (this) {
+        ONE_TAP -> SMG_DRAG
+        SMG_DRAG -> AR_PRECISION
+        AR_PRECISION -> ONE_TAP
+    }
+}
+
+data class FreeFireHeadshotPlan(
+    val weaponClass: WeaponClass,
+    val general: Int,
+    val redDot: Int,
+    val scope2x: Int,
+    val scope4x: Int,
+    val sniperScope: Int,
+    val freeLook: Int,
+    val fireButtonSizePct: Int,
+    val recommendedPreset: SensiPreset,
+    val recommendedBoostPct: Int,
+    val dragTechniqueEn: String,
+    val dragTechniqueBn: String
+)
+
+
 enum class ShizukuStatus(val labelEn: String, val labelBn: String) {
     NOT_INSTALLED("Not Installed", "ইনস্টল নেই"),
     INSTALLED_NOT_RUNNING("Stopped (Needs Start)", "বন্ধ আছে (চালু করুন)"),

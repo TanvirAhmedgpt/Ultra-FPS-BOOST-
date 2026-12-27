@@ -547,6 +547,59 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { prefs.setCrosshairOffsetYDp(offsetDp) }
     }
 
+    fun setWeaponClass(weaponClass: com.example.model.WeaponClass) {
+        sound.playClick()
+        viewModelScope.launch { prefs.setWeaponClass(weaponClass) }
+    }
+
+    fun setHeadMarkerEnabled(enabled: Boolean) {
+        sound.playClick()
+        viewModelScope.launch { prefs.setHeadMarkerEnabled(enabled) }
+    }
+
+    fun setFireButtonGuideEnabled(enabled: Boolean) {
+        sound.playClick()
+        viewModelScope.launch { prefs.setFireButtonGuideEnabled(enabled) }
+    }
+
+    fun activateHeadshotProMode(context: Context, weaponClass: com.example.model.WeaponClass) {
+        sound.playConfirm()
+        val plan = com.example.engine.WeaponSensiEngine.calculate(_deviceProfile.value, weaponClass)
+        val priorityGame = _games.value.firstOrNull { GameDetector.isFreeFirePackage(it.packageName) }
+            ?: _games.value.firstOrNull()
+        val s = settings.value
+        viewModelScope.launch {
+            prefs.setWeaponClass(weaponClass)
+            prefs.setCrosshairEnabled(true)
+            prefs.setHeadMarkerEnabled(true)
+            prefs.setDragGuideEnabled(true)
+            prefs.setSensiPreset(plan.recommendedPreset)
+            prefs.setCustomSensiBoostPct(plan.recommendedBoostPct)
+            sensiManager.applySensiPreset(
+                preset = plan.recommendedPreset,
+                customBoostPct = plan.recommendedBoostPct,
+                targetGamePackage = priorityGame?.packageName ?: "com.dts.freefireth"
+            )
+            boostController.turnBoostOn(
+                targetGamePackage = priorityGame?.packageName,
+                targetGameName = priorityGame?.appName ?: "Free Fire",
+                requestMaxRefreshRate = s.requestMaxRefreshRate,
+                autoDndOnBoost = s.autoDndOnBoost,
+                autoDetectFreeFire = true,
+                initialPanelMode = FloatingPanelMode.EXPANDED
+            )
+            if (PermissionHelper.canDrawOverlays(context)) {
+                FloatingAssistantService.start(
+                    context = context,
+                    gameName = priorityGame?.appName ?: "Free Fire",
+                    gamePackage = priorityGame?.packageName,
+                    panelMode = FloatingPanelMode.EXPANDED,
+                    activateBoost = true
+                )
+            }
+        }
+    }
+
     fun selectSensiPreset(preset: com.example.model.SensiPreset, applyNow: Boolean = false) {
         sound.playClick()
         viewModelScope.launch {
