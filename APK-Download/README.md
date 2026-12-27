@@ -3,7 +3,7 @@
 - **File:** `ULTRA-FPS-v2.0.0-debug.apk`
 - **Package:** `com.aistudio.ultrafps.tnaqvx`
 - **Version:** `2.0.0` (`versionCode: 11`)
-- **SHA-256:** `e940d3299323bb63f212dcce704ab7a51dc5a7d24bc1e03498a48328912faf71`
+- **SHA-256:** `bbb6a63a1fd3b3dd73a3e575a6f709f9bda87fa2aac336e8e97d77384c536659`
 
 ## Upload Checklist (GitHub Releases)
 1. Go to https://github.com/TanvirAhmedgpt/Ultra-FPS-BOOST-/releases/new
