@@ -11,6 +11,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.CrosshairColor
 import com.example.model.CrosshairStyle
+import com.example.model.GameAutoProfile
+import com.example.model.GameProfileCodec
 import com.example.model.HeadshotFeel
 import com.example.model.LanguageMode
 import com.example.model.ReleaseConfig
@@ -65,7 +67,8 @@ data class UserSettings(
     val pendingUpdateVersionName: String = "",
     val pendingUpdateNotes: String = "",
     val pendingUpdateReminderStep: Int = 0,
-    val pendingUpdateNextFireMs: Long = 0L
+    val pendingUpdateNextFireMs: Long = 0L,
+    val gameProfiles: Map<String, GameAutoProfile> = emptyMap()
 )
 
 class AppPreferencesRepository(private val context: Context) {
@@ -114,6 +117,7 @@ class AppPreferencesRepository(private val context: Context) {
         val PENDING_UPDATE_NOTES = stringPreferencesKey("pending_update_notes")
         val PENDING_UPDATE_STEP = intPreferencesKey("pending_update_step")
         val PENDING_UPDATE_NEXT_FIRE_MS = longPreferencesKey("pending_update_next_fire_ms")
+        val GAME_PROFILES_JSON = stringPreferencesKey("game_profiles_json")
     }
 
     val settingsFlow: Flow<UserSettings> = context.ultraFpsDataStore.data.map { prefs ->
@@ -175,7 +179,8 @@ class AppPreferencesRepository(private val context: Context) {
             pendingUpdateVersionName = prefs[Keys.PENDING_UPDATE_VER_NAME].orEmpty(),
             pendingUpdateNotes = prefs[Keys.PENDING_UPDATE_NOTES].orEmpty(),
             pendingUpdateReminderStep = (prefs[Keys.PENDING_UPDATE_STEP] ?: 0).coerceAtLeast(0),
-            pendingUpdateNextFireMs = prefs[Keys.PENDING_UPDATE_NEXT_FIRE_MS] ?: 0L
+            pendingUpdateNextFireMs = prefs[Keys.PENDING_UPDATE_NEXT_FIRE_MS] ?: 0L,
+            gameProfiles = GameProfileCodec.decode(prefs[Keys.GAME_PROFILES_JSON])
         )
     }
 
@@ -363,6 +368,25 @@ class AppPreferencesRepository(private val context: Context) {
             it[Keys.PENDING_UPDATE_NOTES] = ""
             it[Keys.PENDING_UPDATE_STEP] = 0
             it[Keys.PENDING_UPDATE_NEXT_FIRE_MS] = 0L
+        }
+    }
+
+    suspend fun saveGameProfile(profile: GameAutoProfile) {
+        context.ultraFpsDataStore.edit { prefs ->
+            val current = GameProfileCodec.decode(prefs[Keys.GAME_PROFILES_JSON]).toMutableMap()
+            current[profile.packageName] = profile.copy(
+                customBoostPct = profile.customBoostPct.coerceIn(0, 20)
+            )
+            prefs[Keys.GAME_PROFILES_JSON] = GameProfileCodec.encode(current)
+        }
+    }
+
+    suspend fun deleteGameProfile(packageName: String) {
+        context.ultraFpsDataStore.edit { prefs ->
+            val current = GameProfileCodec.decode(prefs[Keys.GAME_PROFILES_JSON]).toMutableMap()
+            if (current.remove(packageName) != null) {
+                prefs[Keys.GAME_PROFILES_JSON] = GameProfileCodec.encode(current)
+            }
         }
     }
 }

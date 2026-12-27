@@ -263,12 +263,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun launchGame(context: Context, game: DetectedGame): Boolean {
         sound.playConfirm()
         val s = settings.value
+        val savedProfile = s.gameProfiles[game.packageName]?.takeIf { it.enabled }
         val isFreeFire = GameDetector.isFreeFirePackage(game.packageName)
-        if (isFreeFire && s.autoDetectFreeFire) {
+        val shouldAutoBoost = (isFreeFire && s.autoDetectFreeFire) || savedProfile != null
+        val wantMaxHz = savedProfile?.lockMaxHz ?: s.requestMaxRefreshRate
+        if (shouldAutoBoost) {
             boostController.turnBoostOn(
                 targetGamePackage = game.packageName,
                 targetGameName = game.appName,
-                requestMaxRefreshRate = s.requestMaxRefreshRate,
+                requestMaxRefreshRate = wantMaxHz,
                 autoDndOnBoost = s.autoDndOnBoost,
                 autoDetectFreeFire = true,
                 initialPanelMode = if (s.autoStartAssistant) FloatingPanelMode.EXPANDED else null
@@ -280,18 +283,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 gameName = game.appName,
                 gamePackage = game.packageName,
                 panelMode = FloatingPanelMode.EXPANDED,
-                activateBoost = (isFreeFire && s.autoDetectFreeFire) || boostState.value.isBoostActive
+                activateBoost = shouldAutoBoost || boostState.value.isBoostActive
             )
         }
         val launched = GameDetector.launchGame(context, game.packageName)
         if (launched) {
             sound.setGameActive(true)
-            if (s.autoApplySensiOnGame && s.sensiPreset != com.example.model.SensiPreset.OFF) {
+            val maxHz = _deviceProfile.value.maxSupportedRefreshRateHz
+            if (savedProfile != null) {
+                viewModelScope.launch {
+                    prefs.setWeaponClass(savedProfile.weaponClass)
+                    prefs.setHeadshotFeel(savedProfile.headshotFeel)
+                    prefs.setSensiPreset(savedProfile.sensiPreset)
+                    prefs.setCustomSensiBoostPct(savedProfile.customBoostPct)
+                    prefs.setCrosshairEnabled(savedProfile.crosshairEnabled)
+                    sensiManager.applySensiPreset(
+                        preset = savedProfile.sensiPreset,
+                        customBoostPct = savedProfile.customBoostPct,
+                        targetGamePackage = game.packageName,
+                        lockMaxHz = savedProfile.lockMaxHz,
+                        maxHzValue = maxHz,
+                        reduceAnimations = savedProfile.reduceAnimations,
+                        forceGameMode = true
+                    )
+                }
+            } else if (s.autoApplySensiOnGame && s.sensiPreset != com.example.model.SensiPreset.OFF) {
                 viewModelScope.launch {
                     sensiManager.applySensiPreset(
                         preset = s.sensiPreset,
                         customBoostPct = s.customSensiBoostPct,
-                        targetGamePackage = game.packageName
+                        targetGamePackage = game.packageName,
+                        lockMaxHz = s.requestMaxRefreshRate && maxHz >= 89f,
+                        maxHzValue = maxHz,
+                        reduceAnimations = false,
+                        forceGameMode = true
                     )
                 }
             }
@@ -301,6 +326,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         return launched
+    }
+
+    fun saveGameProfile(profile: com.example.model.GameAutoProfile) {
+        sound.playConfirm()
+        viewModelScope.launch {
+            prefs.saveGameProfile(profile)
+        }
+    }
+
+    fun deleteGameProfile(packageName: String) {
+        sound.playClick()
+        viewModelScope.launch {
+            prefs.deleteGameProfile(packageName)
+        }
     }
 
     fun toggleBoost(context: Context = app) {
@@ -359,11 +398,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _isBoosting.value = true
             val priorityGame = _games.value.firstOrNull()
             val targetName = priorityGame?.appName ?: "Gaming Mode"
+            val s = settings.value
+            val activeGameProfile = priorityGame?.let { s.gameProfiles[it.packageName]?.takeIf { p -> p.enabled } }
             val report = PerformanceEngine.runUltraBoost(
                 context = app,
                 monitor = monitor,
                 profile = _deviceProfile.value,
                 targetGameName = targetName,
+                targetGamePackage = priorityGame?.packageName,
+                sensiManager = sensiManager,
+                activePreset = activeGameProfile?.sensiPreset ?: s.sensiPreset,
+                customBoostPct = activeGameProfile?.customBoostPct ?: s.customSensiBoostPct,
+                lockMaxHz = activeGameProfile?.lockMaxHz ?: s.requestMaxRefreshRate,
+                reduceAnimations = activeGameProfile?.reduceAnimations ?: true,
                 onStepUpdate = { steps -> _boostSteps.value = steps }
             )
             lastPingMs = report.afterPingMs
@@ -371,9 +418,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             boostController.turnBoostOn(
                 targetGamePackage = priorityGame?.packageName,
                 targetGameName = targetName,
-                requestMaxRefreshRate = settings.value.requestMaxRefreshRate,
-                autoDndOnBoost = settings.value.autoDndOnBoost,
-                autoDetectFreeFire = settings.value.autoDetectFreeFire
+                requestMaxRefreshRate = activeGameProfile?.lockMaxHz ?: s.requestMaxRefreshRate,
+                autoDndOnBoost = s.autoDndOnBoost,
+                autoDetectFreeFire = s.autoDetectFreeFire
             )
             _isBoosted.value = true
             _isBoosting.value = false
@@ -606,7 +653,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             sensiManager.applySensiPreset(
                 preset = plan.recommendedPreset,
                 customBoostPct = plan.recommendedBoostPct,
-                targetGamePackage = priorityGame?.packageName ?: "com.dts.freefireth"
+                targetGamePackage = priorityGame?.packageName ?: "com.dts.freefireth",
+                lockMaxHz = s.requestMaxRefreshRate && _deviceProfile.value.maxSupportedRefreshRateHz >= 89f,
+                maxHzValue = _deviceProfile.value.maxSupportedRefreshRateHz,
+                reduceAnimations = true,
+                forceGameMode = true
             )
             boostController.turnBoostOn(
                 targetGamePackage = priorityGame?.packageName,
@@ -666,7 +717,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             sensiManager.applySensiPreset(
                 preset = targetPreset,
                 customBoostPct = s.customSensiBoostPct.coerceAtLeast(targetPreset.defaultBoostPct),
-                targetGamePackage = boostState.value.activeGamePackage ?: "com.dts.freefireth"
+                targetGamePackage = boostState.value.activeGamePackage ?: "com.dts.freefireth",
+                lockMaxHz = s.requestMaxRefreshRate && _deviceProfile.value.maxSupportedRefreshRateHz >= 89f,
+                maxHzValue = _deviceProfile.value.maxSupportedRefreshRateHz,
+                reduceAnimations = false,
+                forceGameMode = true
             )
         }
     }

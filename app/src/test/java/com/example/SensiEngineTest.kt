@@ -125,4 +125,62 @@ class SensiEngineTest {
         assertEquals(60L, com.example.model.UpdateReminderCadence.EVERY_1H.nextDelayMinutes(3))
         assertEquals(300L, com.example.model.UpdateReminderCadence.EVERY_5H.nextDelayMinutes(3))
     }
+
+    @Test
+    fun sanitizeSettingFloat_rejectsNullAndOutOfBounds() {
+        assertEquals("120.0", SensiMath.sanitizeSettingFloat("120.0\n"))
+        assertEquals("0.5", SensiMath.sanitizeSettingFloat(" 0.5 "))
+        assertNull(SensiMath.sanitizeSettingFloat("null"))
+        assertNull(SensiMath.sanitizeSettingFloat(""))
+        assertNull(SensiMath.sanitizeSettingFloat("abc"))
+        assertNull(SensiMath.sanitizeSettingFloat("999.0"))
+        assertNull(SensiMath.sanitizeSettingFloat("-1.0"))
+    }
+
+    @Test
+    fun gameProfileCodec_roundTripsAndHandlesCorruption() {
+        val original = mapOf(
+            "com.dts.freefireth" to com.example.model.GameAutoProfile(
+                packageName = "com.dts.freefireth",
+                enabled = true,
+                weaponClass = com.example.model.WeaponClass.ONE_TAP,
+                headshotFeel = com.example.model.HeadshotFeel.SNAP,
+                sensiPreset = com.example.model.SensiPreset.ULTRA_SENSI,
+                customBoostPct = 15,
+                crosshairEnabled = true,
+                lockMaxHz = true,
+                reduceAnimations = true
+            ),
+            "com.tencent.ig" to com.example.model.GameAutoProfile(
+                packageName = "com.tencent.ig",
+                enabled = false,
+                weaponClass = com.example.model.WeaponClass.AR_PRECISION,
+                headshotFeel = com.example.model.HeadshotFeel.STEADY,
+                sensiPreset = com.example.model.SensiPreset.BALANCED,
+                customBoostPct = 35, // should clamp to 20
+                crosshairEnabled = false,
+                lockMaxHz = true,
+                reduceAnimations = false
+            )
+        )
+
+        val encoded = com.example.model.GameProfileCodec.encode(original)
+        val decoded = com.example.model.GameProfileCodec.decode(encoded)
+
+        assertEquals(2, decoded.size)
+        val ff = decoded["com.dts.freefireth"]!!
+        assertEquals(com.example.model.WeaponClass.ONE_TAP, ff.weaponClass)
+        assertEquals(com.example.model.HeadshotFeel.SNAP, ff.headshotFeel)
+        assertEquals(15, ff.customBoostPct)
+        assertTrue(ff.lockMaxHz && ff.reduceAnimations && ff.crosshairEnabled)
+        assertEquals("1-TAP • SNAP • 120Hz • 0.5x", ff.badgeSummary(120f))
+        assertEquals("1-TAP • SNAP • 0.5x", ff.badgeSummary(60f))
+
+        val pubg = decoded["com.tencent.ig"]!!
+        assertEquals(20, pubg.customBoostPct)
+        assertEquals(com.example.model.HeadshotFeel.STEADY, pubg.headshotFeel)
+
+        assertTrue(com.example.model.GameProfileCodec.decode("not json").isEmpty())
+        assertTrue(com.example.model.GameProfileCodec.decode(null).isEmpty())
+    }
 }

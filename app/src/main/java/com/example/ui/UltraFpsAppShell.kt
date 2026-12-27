@@ -473,8 +473,12 @@ private fun UltraFpsNavHost(
                 languageMode = mode,
                 games = games,
                 isScanning = isScanningGames,
+                gameProfiles = settings.gameProfiles,
+                maxRefreshHz = profile.maxSupportedRefreshRateHz,
                 onRescan = { viewModel.scanGames() },
                 onLaunchGame = { game -> viewModel.launchGame(context, game) },
+                onSaveGameProfile = { gameProfile -> viewModel.saveGameProfile(gameProfile) },
+                onDeleteGameProfile = { pkg -> viewModel.deleteGameProfile(pkg) },
                 onOpenDeveloper = { onNavigate(AppRoutes.DEVELOPER) },
                 contentPadding = contentPadding
             )

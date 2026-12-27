@@ -68,6 +68,17 @@ object SensiMath {
         if (pkg.isNullOrBlank()) return null
         return if (pkg.matches(Regex("^[a-zA-Z0-9._]+$"))) pkg else null
     }
+
+    /**
+     * Validates a numeric string returned by `settings get` before storing or re-applying.
+     * Returns null when Android outputs "null", blank, or non-numeric garbage.
+     */
+    fun sanitizeSettingFloat(raw: String?): String? {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty() || trimmed.equals("null", ignoreCase = true)) return null
+        val parsed = trimmed.toFloatOrNull() ?: return null
+        return if (parsed.isFinite() && parsed >= 0f && parsed <= 240f) trimmed else null
+    }
 }
 
 /**
@@ -87,6 +98,14 @@ class ShizukuSensiManager(private val context: Context) {
         private const val KEY_BACKUP_OVERRIDE_DPI = "backup_override_dpi"
         private const val KEY_BACKUP_POINTER = "backup_pointer_speed"
         private const val KEY_BACKUP_TOUCH_DELAY = "backup_touch_delay"
+        private const val KEY_BACKUP_HZ_SAVED = "backup_hz_saved"
+        private const val KEY_BACKUP_PEAK_HZ = "backup_peak_hz"
+        private const val KEY_BACKUP_MIN_HZ = "backup_min_hz"
+        private const val KEY_BACKUP_ANIM_SAVED = "backup_anim_saved"
+        private const val KEY_BACKUP_ANIM_WINDOW = "backup_anim_window"
+        private const val KEY_BACKUP_ANIM_TRANSITION = "backup_anim_transition"
+        private const val KEY_BACKUP_ANIM_DURATION = "backup_anim_duration"
+        private const val KEY_APPLIED_GAME_MODE_PKG = "applied_game_mode_pkg"
     }
 
     private val dm = context.resources.displayMetrics
@@ -228,9 +247,13 @@ class ShizukuSensiManager(private val context: Context) {
     suspend fun applySensiPreset(
         preset: SensiPreset,
         customBoostPct: Int? = null,
-        targetGamePackage: String? = null
+        targetGamePackage: String? = null,
+        lockMaxHz: Boolean = false,
+        maxHzValue: Float = 60f,
+        reduceAnimations: Boolean = false,
+        forceGameMode: Boolean = false
     ): Boolean = withContext(Dispatchers.IO) {
-        if (preset == SensiPreset.OFF) {
+        if (preset == SensiPreset.OFF && !lockMaxHz && !reduceAnimations && !forceGameMode) {
             return@withContext restoreOriginalSystemSensi()
         }
 
@@ -240,8 +263,10 @@ class ShizukuSensiManager(private val context: Context) {
                 it.copy(
                     activePreset = preset,
                     isAppliedToSystem = false,
-                    lastActionMessageEn = "Preset ${preset.labelEn} saved • Connect Shizuku to apply system DPI",
-                    lastActionMessageBn = "${preset.labelBn} প্রিসেট সেভ • সিস্টেম DPI চালাতে সিজুকা চালু করুন"
+                    activeTweaksSummaryEn = "",
+                    activeTweaksSummaryBn = "",
+                    lastActionMessageEn = "Preset ${preset.labelEn} saved • Connect Shizuku to apply system boost",
+                    lastActionMessageBn = "${preset.labelBn} প্রিসেট সেভ • সিস্টেম বুস্ট চালাতে সিজুকা চালু করুন"
                 )
             }
             return@withContext false
@@ -272,7 +297,6 @@ class ShizukuSensiManager(private val context: Context) {
                 )
 
                 // Capture isFirstApplication BEFORE persisting backup flag!
-                // (Previously reading after putBoolean made it always false, preventing Game Mode boost.)
                 val isFirstApplication = !backupPrefs.getBoolean(KEY_BACKUP_ACTIVE, false)
                 if (isFirstApplication) {
                     val prevPointer = service.runCommand("settings get system pointer_speed").trim().toIntOrNull() ?: 0
@@ -285,9 +309,10 @@ class ShizukuSensiManager(private val context: Context) {
                         .commit()
                 }
 
-                val boostPct = (customBoostPct ?: preset.defaultBoostPct).coerceIn(0, SensiMath.MAX_BOOST_PERCENT)
-                if (boostPct == 0) {
-                    return@withLock restoreOriginalSystemSensi()
+                val boostPct = if (preset == SensiPreset.OFF) {
+                    0
+                } else {
+                    (customBoostPct ?: preset.defaultBoostPct).coerceIn(0, SensiMath.MAX_BOOST_PERCENT)
                 }
                 val savedOverrideBeforeBoost = backupPrefs.getInt(KEY_BACKUP_OVERRIDE_DPI, -1)
                 val baseForCalc = when {
@@ -295,24 +320,79 @@ class ShizukuSensiManager(private val context: Context) {
                     savedOverrideBeforeBoost > 0 -> savedOverrideBeforeBoost
                     else -> physicalDpi
                 }
-                val targetDensity = SensiMath.computeSafeGamingDensity(baseForCalc, boostPct)
-
-                // Idempotent guard: NEVER re-issue `wm density` if already applied at exact targetDensity
-                // (prevents SurfaceFlinger resize stutter / freeze mid-match!)
-                if (overrideDpi == targetDensity && _state.value.isAppliedToSystem && _state.value.activePreset == preset) {
-                    _state.update { it.copy(isApplying = false) }
-                    return@withLock true
+                val targetDensity = if (boostPct > 0) {
+                    SensiMath.computeSafeGamingDensity(baseForCalc, boostPct)
+                } else {
+                    baseForCalc
                 }
 
-                if (overrideDpi != targetDensity) {
-                    service.runCommand("wm density $targetDensity")
-                }
-                service.runCommand("settings put system pointer_speed ${preset.pointerSpeed.coerceIn(-7, 7)}")
-                service.runCommand("settings put secure long_press_timeout ${preset.touchDelayMs.coerceIn(150, 600)}")
+                val tweaksEn = mutableListOf<String>()
+                val tweaksBn = mutableListOf<String>()
 
+                // Apply DPI / touch only when boost > 0 (avoids unnecessary SurfaceFlinger resize)
+                if (boostPct > 0) {
+                    if (overrideDpi != targetDensity) {
+                        service.runCommand("wm density $targetDensity")
+                    }
+                    service.runCommand("settings put system pointer_speed ${preset.pointerSpeed.coerceIn(-7, 7)}")
+                    service.runCommand("settings put secure long_press_timeout ${preset.touchDelayMs.coerceIn(150, 600)}")
+                    tweaksEn.add("DPI $targetDensity")
+                    tweaksBn.add("DPI $targetDensity")
+                }
+
+                // Reversible High Refresh Rate lock (90Hz / 120Hz / 144Hz)
+                val shouldLockHz = lockMaxHz && maxHzValue >= 89f
+                if (shouldLockHz) {
+                    if (!backupPrefs.getBoolean(KEY_BACKUP_HZ_SAVED, false)) {
+                        val prevPeak = SensiMath.sanitizeSettingFloat(service.runCommand("settings get system peak_refresh_rate")) ?: ""
+                        val prevMin = SensiMath.sanitizeSettingFloat(service.runCommand("settings get system min_refresh_rate")) ?: ""
+                        backupPrefs.edit()
+                            .putBoolean(KEY_BACKUP_HZ_SAVED, true)
+                            .putString(KEY_BACKUP_PEAK_HZ, prevPeak)
+                            .putString(KEY_BACKUP_MIN_HZ, prevMin)
+                            .commit()
+                    }
+                    val hzTarget = "${maxHzValue.roundToInt()}.0"
+                    service.runCommand("settings put system peak_refresh_rate $hzTarget")
+                    service.runCommand("settings put system min_refresh_rate $hzTarget")
+                    tweaksEn.add("${maxHzValue.roundToInt()}Hz Lock")
+                    tweaksBn.add("${maxHzValue.roundToInt()}Hz লক")
+                } else if (backupPrefs.getBoolean(KEY_BACKUP_HZ_SAVED, false)) {
+                    restoreRefreshRateLocked(service, backupPrefs)
+                }
+
+                // Reversible 0.5x snappy animation scale (reduces UI transition latency)
+                if (reduceAnimations) {
+                    if (!backupPrefs.getBoolean(KEY_BACKUP_ANIM_SAVED, false)) {
+                        val prevWin = SensiMath.sanitizeSettingFloat(service.runCommand("settings get global window_animation_scale")) ?: "1.0"
+                        val prevTrans = SensiMath.sanitizeSettingFloat(service.runCommand("settings get global transition_animation_scale")) ?: "1.0"
+                        val prevDur = SensiMath.sanitizeSettingFloat(service.runCommand("settings get global animator_duration_scale")) ?: "1.0"
+                        backupPrefs.edit()
+                            .putBoolean(KEY_BACKUP_ANIM_SAVED, true)
+                            .putString(KEY_BACKUP_ANIM_WINDOW, prevWin)
+                            .putString(KEY_BACKUP_ANIM_TRANSITION, prevTrans)
+                            .putString(KEY_BACKUP_ANIM_DURATION, prevDur)
+                            .commit()
+                    }
+                    service.runCommand("settings put global window_animation_scale 0.5")
+                    service.runCommand("settings put global transition_animation_scale 0.5")
+                    service.runCommand("settings put global animator_duration_scale 0.5")
+                    tweaksEn.add("0.5x Anim")
+                    tweaksBn.add("0.5x অ্যানিম")
+                } else if (backupPrefs.getBoolean(KEY_BACKUP_ANIM_SAVED, false)) {
+                    restoreAnimationScalesLocked(service, backupPrefs)
+                }
+
+                // Android 12+ Game Mode performance boost
                 val sanitizedPkg = SensiMath.sanitizePackageName(targetGamePackage)
-                if (isFirstApplication && sanitizedPkg != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    service.runCommand("cmd game mode performance $sanitizedPkg")
+                val lastGameModePkg = backupPrefs.getString(KEY_APPLIED_GAME_MODE_PKG, null)
+                if (sanitizedPkg != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    if (isFirstApplication || forceGameMode || lastGameModePkg != sanitizedPkg) {
+                        service.runCommand("cmd game mode performance $sanitizedPkg")
+                        backupPrefs.edit().putString(KEY_APPLIED_GAME_MODE_PKG, sanitizedPkg).commit()
+                    }
+                    tweaksEn.add("Game Mode")
+                    tweaksBn.add("গেম মোড")
                 }
 
                 val newSw = SensiMath.estimateSmallestWidthDp(
@@ -320,6 +400,8 @@ class ShizukuSensiManager(private val context: Context) {
                     currentDm.heightPixels,
                     targetDensity
                 )
+                val summaryEn = tweaksEn.joinToString(" • ")
+                val summaryBn = tweaksBn.joinToString(" • ")
                 _state.update {
                     it.copy(
                         shizukuStatus = ShizukuStatus.READY,
@@ -329,8 +411,18 @@ class ShizukuSensiManager(private val context: Context) {
                         activeDensityDpi = targetDensity,
                         currentSmallestWidthDp = newSw,
                         isApplying = false,
-                        lastActionMessageEn = "${preset.labelEn} (+$boostPct%) • DPI $targetDensity (${newSw}dp)",
-                        lastActionMessageBn = "${preset.labelBn} (+$boostPct%) • DPI $targetDensity (${newSw}dp)"
+                        activeTweaksSummaryEn = summaryEn,
+                        activeTweaksSummaryBn = summaryBn,
+                        lastActionMessageEn = if (boostPct > 0) {
+                            "${preset.labelEn} (+$boostPct%) • $summaryEn"
+                        } else {
+                            "Boost active • $summaryEn"
+                        },
+                        lastActionMessageBn = if (boostPct > 0) {
+                            "${preset.labelBn} (+$boostPct%) • $summaryBn"
+                        } else {
+                            "বুস্ট চালু • $summaryBn"
+                        }
                     )
                 }
                 true
@@ -345,6 +437,47 @@ class ShizukuSensiManager(private val context: Context) {
                 false
             }
         }
+    }
+
+    private fun restoreRefreshRateLocked(
+        service: IShizukuShellService,
+        backupPrefs: android.content.SharedPreferences
+    ) {
+        val prevPeak = backupPrefs.getString(KEY_BACKUP_PEAK_HZ, "").orEmpty()
+        val prevMin = backupPrefs.getString(KEY_BACKUP_MIN_HZ, "").orEmpty()
+        if (prevPeak.isNotEmpty()) {
+            service.runCommand("settings put system peak_refresh_rate $prevPeak")
+        } else {
+            service.runCommand("settings delete system peak_refresh_rate")
+        }
+        if (prevMin.isNotEmpty()) {
+            service.runCommand("settings put system min_refresh_rate $prevMin")
+        } else {
+            service.runCommand("settings delete system min_refresh_rate")
+        }
+        backupPrefs.edit()
+            .putBoolean(KEY_BACKUP_HZ_SAVED, false)
+            .remove(KEY_BACKUP_PEAK_HZ)
+            .remove(KEY_BACKUP_MIN_HZ)
+            .apply()
+    }
+
+    private fun restoreAnimationScalesLocked(
+        service: IShizukuShellService,
+        backupPrefs: android.content.SharedPreferences
+    ) {
+        val prevWin = backupPrefs.getString(KEY_BACKUP_ANIM_WINDOW, "1.0").orEmpty().ifBlank { "1.0" }
+        val prevTrans = backupPrefs.getString(KEY_BACKUP_ANIM_TRANSITION, "1.0").orEmpty().ifBlank { "1.0" }
+        val prevDur = backupPrefs.getString(KEY_BACKUP_ANIM_DURATION, "1.0").orEmpty().ifBlank { "1.0" }
+        service.runCommand("settings put global window_animation_scale $prevWin")
+        service.runCommand("settings put global transition_animation_scale $prevTrans")
+        service.runCommand("settings put global animator_duration_scale $prevDur")
+        backupPrefs.edit()
+            .putBoolean(KEY_BACKUP_ANIM_SAVED, false)
+            .remove(KEY_BACKUP_ANIM_WINDOW)
+            .remove(KEY_BACKUP_ANIM_TRANSITION)
+            .remove(KEY_BACKUP_ANIM_DURATION)
+            .apply()
     }
 
     suspend fun restoreOriginalSystemSensi(forceResetDensity: Boolean = false): Boolean = withContext(Dispatchers.IO) {
@@ -387,6 +520,21 @@ class ShizukuSensiManager(private val context: Context) {
                     service.runCommand("settings put secure long_press_timeout $prevTouch")
                 }
 
+                if (backupPrefs.getBoolean(KEY_BACKUP_HZ_SAVED, false)) {
+                    restoreRefreshRateLocked(service, backupPrefs)
+                } else if (forceResetDensity) {
+                    service.runCommand("settings delete system peak_refresh_rate")
+                    service.runCommand("settings delete system min_refresh_rate")
+                }
+
+                if (backupPrefs.getBoolean(KEY_BACKUP_ANIM_SAVED, false)) {
+                    restoreAnimationScalesLocked(service, backupPrefs)
+                } else if (forceResetDensity) {
+                    service.runCommand("settings put global window_animation_scale 1.0")
+                    service.runCommand("settings put global transition_animation_scale 1.0")
+                    service.runCommand("settings put global animator_duration_scale 1.0")
+                }
+
                 backupPrefs.edit().clear().apply()
 
                 val wmOut = service.runCommand("wm density")
@@ -407,8 +555,10 @@ class ShizukuSensiManager(private val context: Context) {
                         activeDensityDpi = physicalDpi,
                         currentSmallestWidthDp = restoredSw,
                         isApplying = false,
-                        lastActionMessageEn = "Original DPI ($physicalDpi) & speed restored",
-                        lastActionMessageBn = "আসল DPI ($physicalDpi) ও টাচ স্পিড ফিরে এসেছে"
+                        activeTweaksSummaryEn = "",
+                        activeTweaksSummaryBn = "",
+                        lastActionMessageEn = "Original DPI ($physicalDpi), Hz & animations restored",
+                        lastActionMessageBn = "আসল DPI ($physicalDpi), Hz ও অ্যানিমেশন ফিরে এসেছে"
                     )
                 }
                 true

@@ -105,6 +105,7 @@ class FloatingAssistantService : Service() {
     private var sensiPreset: com.example.model.SensiPreset = com.example.model.SensiPreset.BALANCED
     private var autoApplySensiOnGame: Boolean = true
     private var customSensiBoostPct: Int = 4
+    private var gameProfiles: Map<String, com.example.model.GameAutoProfile> = emptyMap()
     private var lastCrosshairLayoutKey: String = ""
     private var watcherPollMs: Long = 1200L
     private var positionsLoaded: Boolean = false
@@ -277,6 +278,7 @@ class FloatingAssistantService : Service() {
                 sensiPreset = s.sensiPreset
                 autoApplySensiOnGame = s.autoApplySensiOnGame
                 customSensiBoostPct = s.customSensiBoostPct
+                gameProfiles = s.gameProfiles
                 if (!positionsLoaded) {
                     savedBubbleX = s.bubbleX
                     savedBubbleY = s.bubbleY
@@ -341,6 +343,7 @@ class FloatingAssistantService : Service() {
                         sensiPreset = s.sensiPreset
                         autoApplySensiOnGame = s.autoApplySensiOnGame
                         customSensiBoostPct = s.customSensiBoostPct
+                        gameProfiles = s.gameProfiles
                         if (autoStartAssistant) {
                             onGameEntered(pkg)
                         }
@@ -1096,18 +1099,43 @@ class FloatingAssistantService : Service() {
         _detectedActiveGame.value = activePkg
 
         if (isNewGameEntry && autoStartAssistant) {
+            val savedProfile = gameProfiles[activePkg]?.takeIf { it.enabled }
+            val maxHz = telemetryMonitor?.readDeviceProfile()?.maxSupportedRefreshRateHz ?: 60f
+            val wantMaxHz = savedProfile?.lockMaxHz ?: requestMaxRefreshRate
             val wasBoostAlreadyOn = boostController?.state?.value?.isBoostActive == true
             boostController?.onForegroundGameDetected(
                 packageName = activePkg,
                 autoDetectFreeFire = autoDetectFreeFire,
-                requestMaxRefreshRate = requestMaxRefreshRate,
+                requestMaxRefreshRate = wantMaxHz,
                 autoDndOnBoost = autoDndOnBoost,
                 autoBoostAnyGame = true
             )
             if (!wasBoostAlreadyOn) {
                 autoActivatedByWatcher = true
             }
-            if (autoApplySensiOnGame && sensiPreset != com.example.model.SensiPreset.OFF) {
+            if (savedProfile != null) {
+                weaponClass = savedProfile.weaponClass
+                headshotFeel = savedProfile.headshotFeel
+                sensiPreset = savedProfile.sensiPreset
+                customSensiBoostPct = savedProfile.customBoostPct
+                crosshairEnabled = savedProfile.crosshairEnabled
+                scope.launch {
+                    app.container.preferences.setWeaponClass(savedProfile.weaponClass)
+                    app.container.preferences.setHeadshotFeel(savedProfile.headshotFeel)
+                    app.container.preferences.setSensiPreset(savedProfile.sensiPreset)
+                    app.container.preferences.setCustomSensiBoostPct(savedProfile.customBoostPct)
+                    app.container.preferences.setCrosshairEnabled(savedProfile.crosshairEnabled)
+                    app.container.sensiManager.applySensiPreset(
+                        preset = savedProfile.sensiPreset,
+                        customBoostPct = savedProfile.customBoostPct,
+                        targetGamePackage = activePkg,
+                        lockMaxHz = savedProfile.lockMaxHz,
+                        maxHzValue = maxHz,
+                        reduceAnimations = savedProfile.reduceAnimations,
+                        forceGameMode = true
+                    )
+                }
+            } else if (autoApplySensiOnGame && sensiPreset != com.example.model.SensiPreset.OFF) {
                 val sensiState = app.container.sensiManager.state.value
                 val expectedDpi = com.example.engine.SensiMath.computeSafeGamingDensity(
                     sensiState.baseDensityDpi,
@@ -1119,7 +1147,11 @@ class FloatingAssistantService : Service() {
                         app.container.sensiManager.applySensiPreset(
                             preset = sensiPreset,
                             customBoostPct = customSensiBoostPct,
-                            targetGamePackage = activePkg
+                            targetGamePackage = activePkg,
+                            lockMaxHz = requestMaxRefreshRate && maxHz >= 89f,
+                            maxHzValue = maxHz,
+                            reduceAnimations = false,
+                            forceGameMode = true
                         )
                     }
                 }
@@ -1181,10 +1213,11 @@ class FloatingAssistantService : Service() {
         removeWelcomeBanner()
         val snap = telemetryMonitor?.captureTelemetry()
         val hzLabel = "${snap?.displayRefreshRateHz?.toInt() ?: 60}Hz"
-        val sensiLabel = if (sensiPreset != com.example.model.SensiPreset.OFF) {
-            "${weaponClass.shortCode} • +${customSensiBoostPct}%"
-        } else {
-            "${weaponClass.shortCode} • Safe"
+        val activeProfile = _detectedActiveGame.value?.let { gameProfiles[it]?.takeIf { p -> p.enabled } }
+        val sensiLabel = when {
+            activeProfile != null -> activeProfile.badgeSummary(snap?.maxRefreshRateHz ?: 60f)
+            sensiPreset != com.example.model.SensiPreset.OFF -> "${weaponClass.shortCode} • +${customSensiBoostPct}%"
+            else -> "${weaponClass.shortCode} • Safe"
         }
         val banner = FloatingHudViews.buildGameSpaceWelcomeBanner(
             context = this,

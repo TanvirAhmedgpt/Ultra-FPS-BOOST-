@@ -1,11 +1,11 @@
 {
   "packageName": "com.aistudio.ultrafps.tnaqvx",
-  "versionCode": 15,
-  "versionName": "2.4.0",
-  "apkUrl": "https://github.com/TanvirAhmedgpt/Ultra-FPS-BOOST-/releases/download/v2.4.0/ULTRA-FPS-v2.4.0-debug.apk",
-  "sha256": "3a6e705991d4d52590aa2021a40402b550449354f068be24d6377a784d26429a",
-  "releaseNotes": "v2.4.0: Persistent escalating update reminders (instant alert + 5m -> 10m -> 30m -> 1h -> 5h cycle until installed, with In-Game Quiet Guard & Test Reminder button), flagship matte carbon-obsidian UI overhaul with 1px specular glass rims and calibrated tachometer Boost Reactor dial + haptic feedback, and studio-synthesized multi-harmonic audio engine.",
+  "versionCode": 16,
+  "versionName": "2.5.0",
+  "apkUrl": "https://github.com/TanvirAhmedgpt/Ultra-FPS-BOOST-/releases/download/v2.5.0/ULTRA-FPS-v2.5.0-debug.apk",
+  "sha256": "597296093bc8bdff9912c3e91651015da01afc6ce2dfe02b2e344ad6f73778fd",
+  "releaseNotes": "v2.5.0 (Step 1): Deeper reversible Shizuku boost engine (Android Game Mode, peak/min refresh-rate lock for 90/120/144Hz screens, 0.5x snappy animation scales, auto-restore on game exit) and Per-Game Auto Profiles (ROG-style unique weapon, feel, DPI preset, crosshair, Hz lock, and animation settings per game with Game Library editor and auto-apply on launch/detect).",
   "mandatory": true,
-  "minSupportedVersion": 15,
+  "minSupportedVersion": 16,
   "releaseDate": "2026-12-27"
 }

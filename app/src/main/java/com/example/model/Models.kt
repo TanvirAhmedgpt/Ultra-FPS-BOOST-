@@ -319,8 +319,89 @@ data class SensiRuntimeState(
     val currentSmallestWidthDp: Int = 411,
     val isApplying: Boolean = false,
     val lastActionMessageEn: String = "Standby • DPI untouched",
-    val lastActionMessageBn: String = "স্ট্যান্ডবাই • DPI স্বাভাবিক"
+    val lastActionMessageBn: String = "স্ট্যান্ডবাই • DPI স্বাভাবিক",
+    val activeTweaksSummaryEn: String = "",
+    val activeTweaksSummaryBn: String = ""
 )
+
+/**
+ * Per-game auto-apply profile (ROG Scenario Profiles style).
+ * Automatically applied when the user launches a game or when the Game Space watcher detects it.
+ */
+data class GameAutoProfile(
+    val packageName: String,
+    val enabled: Boolean = true,
+    val weaponClass: WeaponClass = WeaponClass.ONE_TAP,
+    val headshotFeel: HeadshotFeel = HeadshotFeel.PRO,
+    val sensiPreset: SensiPreset = SensiPreset.FAST_DRAG,
+    val customBoostPct: Int = 8,
+    val crosshairEnabled: Boolean = true,
+    val lockMaxHz: Boolean = true,
+    val reduceAnimations: Boolean = true
+) {
+    fun badgeSummary(maxRefreshHz: Float): String = buildString {
+        append(weaponClass.shortCode)
+        append(" • ")
+        append(headshotFeel.shortCode)
+        if (lockMaxHz && maxRefreshHz >= 89f) {
+            append(" • ${maxRefreshHz.toInt()}Hz")
+        }
+        if (reduceAnimations) {
+            append(" • 0.5x")
+        }
+    }
+}
+
+object GameProfileCodec {
+    private const val RECORD_SEP = "\n"
+    private const val FIELD_SEP = "|"
+
+    fun encode(profiles: Map<String, GameAutoProfile>): String {
+        return profiles.values
+            .sortedBy { it.packageName }
+            .joinToString(RECORD_SEP) { p ->
+                val cleanPkg = p.packageName.replace(FIELD_SEP, "").replace("\n", "").trim()
+                listOf(
+                    cleanPkg,
+                    if (p.enabled) "1" else "0",
+                    p.weaponClass.name,
+                    p.headshotFeel.name,
+                    p.sensiPreset.name,
+                    p.customBoostPct.coerceIn(0, 20).toString(),
+                    if (p.crosshairEnabled) "1" else "0",
+                    if (p.lockMaxHz) "1" else "0",
+                    if (p.reduceAnimations) "1" else "0"
+                ).joinToString(FIELD_SEP)
+            }
+    }
+
+    fun decode(raw: String?): Map<String, GameAutoProfile> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        val result = LinkedHashMap<String, GameAutoProfile>()
+        raw.lineSequence().forEach { line ->
+            val parts = line.trim().split(FIELD_SEP)
+            if (parts.size < 9) return@forEach
+            val pkg = parts[0].trim()
+            if (pkg.isEmpty() || !pkg.matches(Regex("^[a-zA-Z0-9._]+$"))) return@forEach
+            val weapon = runCatching { WeaponClass.valueOf(parts[2]) }.getOrDefault(WeaponClass.ONE_TAP)
+            val feel = runCatching { HeadshotFeel.valueOf(parts[3]) }.getOrDefault(HeadshotFeel.PRO)
+            val preset = runCatching { SensiPreset.valueOf(parts[4]) }.getOrDefault(SensiPreset.FAST_DRAG)
+            val boost = parts[5].toIntOrNull()?.coerceIn(0, 20) ?: preset.defaultBoostPct
+            result[pkg] = GameAutoProfile(
+                packageName = pkg,
+                enabled = parts[1] == "1",
+                weaponClass = weapon,
+                headshotFeel = feel,
+                sensiPreset = preset,
+                customBoostPct = boost,
+                crosshairEnabled = parts[6] == "1",
+                lockMaxHz = parts[7] == "1",
+                reduceAnimations = parts[8] == "1"
+            )
+        }
+        return result.toMap()
+    }
+}
 
 enum class PermissionKey {
     OVERLAY,

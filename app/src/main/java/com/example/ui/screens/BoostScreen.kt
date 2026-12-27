@@ -103,6 +103,41 @@ fun BoostScreen(
                 )
             }
 
+            if (sensiState.activeTweaksSummaryEn.isNotBlank()) {
+                item {
+                    HudPanel(borderColor = EmeraldSafe.copy(alpha = 0.6f), accentGlow = EmeraldSafe) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = localizedText(
+                                        languageMode,
+                                        "Active Shizuku Tweaks",
+                                        "চালু থাকা সিজুকা টিউনিং"
+                                    ),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = EmeraldSafe
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = localizedText(
+                                        languageMode,
+                                        sensiState.activeTweaksSummaryEn,
+                                        sensiState.activeTweaksSummaryBn
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextPrimary
+                                )
+                            }
+                            StatusPill(text = "LIVE", color = EmeraldSafe)
+                        }
+                    }
+                }
+            }
+
             item {
                 RefreshRateDiagnosticCard(
                     languageMode = languageMode,

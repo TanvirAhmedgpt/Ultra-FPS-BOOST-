@@ -57,6 +57,13 @@ object PerformanceEngine {
             detailBn = "বাস্তব নেটওয়ার্ক পিং এবং জিটার পরিমাপ করে"
         ),
         OptimizationStep(
+            id = "shizuku_tweaks",
+            titleEn = "Shizuku Reversible Tweaks",
+            titleBn = "সিজুকা সিস্টেম বুস্ট টিউনিং",
+            detailEn = "Game Mode • Max Hz Lock • 0.5x Snappy Animations • Safe DPI",
+            detailBn = "গেম মোড • ম্যাক্স Hz লক • 0.5x দ্রুত অ্যানিমেশন • সেফ DPI"
+        ),
+        OptimizationStep(
             id = "gpu_disclosure",
             titleEn = "Kernel / GPU Overclock Lock",
             titleBn = "কার্নেল ও GPU সীমাবদ্ধতা",
@@ -71,6 +78,12 @@ object PerformanceEngine {
         monitor: DeviceTelemetryMonitor,
         profile: DeviceProfile,
         targetGameName: String,
+        targetGamePackage: String? = null,
+        sensiManager: ShizukuSensiManager? = null,
+        activePreset: com.example.model.SensiPreset = com.example.model.SensiPreset.FAST_DRAG,
+        customBoostPct: Int = 4,
+        lockMaxHz: Boolean = true,
+        reduceAnimations: Boolean = true,
         onStepUpdate: (List<OptimizationStep>) -> Unit
     ): BoostReport {
         val steps = initialSteps(profile).toMutableList()
@@ -199,8 +212,48 @@ object PerformanceEngine {
             }
         }
 
-        // 7. Honest disclosure step
+        // 7. Real reversible Shizuku system tweaks (Game Mode + Max Hz lock + 0.5x Anim + DPI)
         execute(6) {
+            val sm = sensiManager
+            if (sm == null) {
+                OptimizationStepStatus.LIMITED to (
+                    "Shizuku engine unavailable — running standard non-root mode" to
+                        "সিজুকা ইঞ্জিন পাওয়া যায়নি — সাধারণ মোডে চলছে"
+                    )
+            } else {
+                val status = sm.refreshStatus()
+                if (status == com.example.model.ShizukuStatus.READY) {
+                    val ok = sm.applySensiPreset(
+                        preset = activePreset,
+                        customBoostPct = customBoostPct,
+                        targetGamePackage = targetGamePackage ?: "com.dts.freefireth",
+                        lockMaxHz = lockMaxHz,
+                        maxHzValue = profile.maxSupportedRefreshRateHz,
+                        reduceAnimations = reduceAnimations,
+                        forceGameMode = true
+                    )
+                    val sState = sm.state.value
+                    if (ok && sState.activeTweaksSummaryEn.isNotBlank()) {
+                        OptimizationStepStatus.DONE to (
+                            "Applied: ${sState.activeTweaksSummaryEn} (auto-restores on exit)" to
+                                "চালু: ${sState.activeTweaksSummaryBn} (গেম থেকে বের হলে আগের মতো)"
+                            )
+                    } else {
+                        OptimizationStepStatus.LIMITED to (
+                            sState.lastActionMessageEn to sState.lastActionMessageBn
+                            )
+                    }
+                } else {
+                    OptimizationStepStatus.LIMITED to (
+                        "Connect Shizuku in Guide to unlock Game Mode, Max Hz Lock, 0.5x Anim & safe DPI." to
+                            "গেম মোড, Max Hz লক, 0.5x অ্যানিমেশন ও DPI চালু করতে গাইড থেকে সিজুকা যুক্ত করুন।"
+                        )
+                }
+            }
+        }
+
+        // 8. Honest disclosure step
+        execute(7) {
             OptimizationStepStatus.LIMITED to (
                 "Honest mode: No fake GPU overclock, FPS unlock, or kernel claim applied." to
                     "সত্যতা নীতি: কোনো ভুয়া GPU ওভারক্লক বা FPS আনলক দাবি করা হয়নি।"
