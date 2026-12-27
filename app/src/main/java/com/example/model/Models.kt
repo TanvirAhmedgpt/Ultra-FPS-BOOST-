@@ -211,8 +211,8 @@ enum class WeaponClass(
     val subtitleBn: String
 ) {
     ONE_TAP(
-        labelEn = "1-Tap / SG",
-        labelBn = "১-ট্যাপ / শটগান",
+        labelEn = "1-Tap SG",
+        labelBn = "১-ট্যাপ SG",
         shortCode = "1-TAP",
         subtitleEn = "M1887 • Desert Eagle • Woodpecker",
         subtitleBn = "M1887 • ডেজার্ট ঈগল • উডপেকার"
@@ -225,17 +225,25 @@ enum class WeaponClass(
         subtitleBn = "MP40 • UMP • থম্পসন"
     ),
     AR_PRECISION(
-        labelEn = "AR / Scope",
-        labelBn = "AR / স্কোপ",
+        labelEn = "AR Scope",
+        labelBn = "AR স্কোপ",
         shortCode = "AR",
         subtitleEn = "SCAR • AK47 • XM8 • Groza",
         subtitleBn = "SCAR • AK47 • XM8 • গ্রোজা"
+    ),
+    AWM_SNIPER(
+        labelEn = "AWM Sniper",
+        labelBn = "AWM স্নাইপার",
+        shortCode = "AWM",
+        subtitleEn = "Double AWM • M82B • Kar98k • Quick-Switch",
+        subtitleBn = "ডাবল AWM • M82B • ফাস্ট সুইচ রিলোড"
     );
 
     fun next(): WeaponClass = when (this) {
         ONE_TAP -> SMG_DRAG
         SMG_DRAG -> AR_PRECISION
-        AR_PRECISION -> ONE_TAP
+        AR_PRECISION -> AWM_SNIPER
+        AWM_SNIPER -> ONE_TAP
     }
 }
 
@@ -250,6 +258,8 @@ data class FreeFireHeadshotPlan(
     val fireButtonSizePct: Int,
     val recommendedPreset: SensiPreset,
     val recommendedBoostPct: Int,
+    val quickTipEn: String,
+    val quickTipBn: String,
     val dragTechniqueEn: String,
     val dragTechniqueBn: String
 )

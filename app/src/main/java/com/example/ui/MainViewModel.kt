@@ -562,6 +562,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { prefs.setFireButtonGuideEnabled(enabled) }
     }
 
+    fun setFireGuideLocked(locked: Boolean) {
+        sound.playClick()
+        viewModelScope.launch { prefs.setFireGuideLocked(locked) }
+    }
+
+    fun setFireGuideScalePct(scalePct: Int) {
+        viewModelScope.launch { prefs.setFireGuideScalePct(scalePct) }
+    }
+
+    fun resetFireGuidePosition() {
+        sound.playClick()
+        viewModelScope.launch {
+            prefs.saveFireGuidePosition(-1, -1)
+            prefs.setFireGuideLocked(false)
+        }
+    }
+
     fun activateHeadshotProMode(context: Context, weaponClass: com.example.model.WeaponClass) {
         sound.playConfirm()
         val plan = com.example.engine.WeaponSensiEngine.calculate(_deviceProfile.value, weaponClass)
@@ -575,6 +592,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             prefs.setDragGuideEnabled(true)
             prefs.setSensiPreset(plan.recommendedPreset)
             prefs.setCustomSensiBoostPct(plan.recommendedBoostPct)
+            if (!s.fireGuideLocked) {
+                prefs.setFireGuideScalePct(plan.fireButtonSizePct.coerceIn(35, 65))
+            }
             sensiManager.applySensiPreset(
                 preset = plan.recommendedPreset,
                 customBoostPct = plan.recommendedBoostPct,

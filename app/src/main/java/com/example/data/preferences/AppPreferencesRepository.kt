@@ -51,7 +51,11 @@ data class UserSettings(
     val lastNotifiedUpdateVersion: Int = 0,
     val weaponClass: WeaponClass = WeaponClass.ONE_TAP,
     val headMarkerEnabled: Boolean = true,
-    val fireButtonGuideEnabled: Boolean = false
+    val fireButtonGuideEnabled: Boolean = false,
+    val fireGuideX: Int = -1,
+    val fireGuideY: Int = -1,
+    val fireGuideLocked: Boolean = false,
+    val fireGuideScalePct: Int = 44
 )
 
 class AppPreferencesRepository(private val context: Context) {
@@ -88,6 +92,10 @@ class AppPreferencesRepository(private val context: Context) {
         val WEAPON_CLASS = stringPreferencesKey("weapon_class")
         val HEAD_MARKER_ENABLED = booleanPreferencesKey("head_marker_enabled")
         val FIRE_BUTTON_GUIDE_ENABLED = booleanPreferencesKey("fire_button_guide_enabled")
+        val FIRE_GUIDE_X = intPreferencesKey("fire_guide_x")
+        val FIRE_GUIDE_Y = intPreferencesKey("fire_guide_y")
+        val FIRE_GUIDE_LOCKED = booleanPreferencesKey("fire_guide_locked")
+        val FIRE_GUIDE_SCALE_PCT = intPreferencesKey("fire_guide_scale_pct")
     }
 
     val settingsFlow: Flow<UserSettings> = context.ultraFpsDataStore.data.map { prefs ->
@@ -133,7 +141,11 @@ class AppPreferencesRepository(private val context: Context) {
             lastNotifiedUpdateVersion = prefs[Keys.LAST_NOTIFIED_UPDATE_VER] ?: 0,
             weaponClass = weaponClass,
             headMarkerEnabled = prefs[Keys.HEAD_MARKER_ENABLED] ?: true,
-            fireButtonGuideEnabled = prefs[Keys.FIRE_BUTTON_GUIDE_ENABLED] ?: false
+            fireButtonGuideEnabled = prefs[Keys.FIRE_BUTTON_GUIDE_ENABLED] ?: false,
+            fireGuideX = prefs[Keys.FIRE_GUIDE_X] ?: -1,
+            fireGuideY = prefs[Keys.FIRE_GUIDE_Y] ?: -1,
+            fireGuideLocked = prefs[Keys.FIRE_GUIDE_LOCKED] ?: false,
+            fireGuideScalePct = (prefs[Keys.FIRE_GUIDE_SCALE_PCT] ?: 44).coerceIn(35, 65)
         )
     }
 
@@ -269,5 +281,20 @@ class AppPreferencesRepository(private val context: Context) {
 
     suspend fun setFireButtonGuideEnabled(enabled: Boolean) {
         context.ultraFpsDataStore.edit { it[Keys.FIRE_BUTTON_GUIDE_ENABLED] = enabled }
+    }
+
+    suspend fun saveFireGuidePosition(x: Int, y: Int) {
+        context.ultraFpsDataStore.edit {
+            it[Keys.FIRE_GUIDE_X] = x
+            it[Keys.FIRE_GUIDE_Y] = y
+        }
+    }
+
+    suspend fun setFireGuideLocked(locked: Boolean) {
+        context.ultraFpsDataStore.edit { it[Keys.FIRE_GUIDE_LOCKED] = locked }
+    }
+
+    suspend fun setFireGuideScalePct(scalePct: Int) {
+        context.ultraFpsDataStore.edit { it[Keys.FIRE_GUIDE_SCALE_PCT] = scalePct.coerceIn(35, 65) }
     }
 }

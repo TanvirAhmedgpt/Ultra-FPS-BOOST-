@@ -6,8 +6,9 @@ import com.example.model.SensiPreset
 import com.example.model.WeaponClass
 
 /**
- * Computes device-calibrated Free Fire headshot slider values, optimal fire-button size,
- * and anti-shake micro-DPI targets per weapon class (1-Tap SG/DE, SMG Drag, AR Scope).
+ * Computes device-calibrated Free Fire OB46–OB50+ sensitivity values on the official 0–200 scale,
+ * optimal fire-button size, and anti-shake micro-DPI targets for 1-Tap SG/DE, SMG Drag,
+ * AR Scope, and Double AWM / Quick-Switch Sniper playstyles.
  */
 object WeaponSensiEngine {
 
@@ -24,59 +25,82 @@ object WeaponSensiEngine {
         maxRefreshHz: Float,
         weaponClass: WeaponClass
     ): FreeFireHeadshotPlan {
-        // Higher RAM / higher Hz phones already have faster touch sampling and less input lag,
-        // so sliders tighten slightly to prevent overshooting above the enemy's head.
+        // Higher RAM & 90/120Hz displays register touch faster, so tighten slightly on 0–200 scale
+        // to avoid overshooting above the enemy's head.
         val hardwareDampening = when {
-            totalRamMb >= 10_000L && maxRefreshHz >= 115f -> -6
-            totalRamMb >= 7_000L && maxRefreshHz >= 88f -> -3
-            totalRamMb >= 4_500L -> -1
+            totalRamMb >= 10_000L && maxRefreshHz >= 115f -> -10
+            totalRamMb >= 7_000L && maxRefreshHz >= 88f -> -6
+            totalRamMb >= 4_500L -> -3
             else -> 0
         }
 
         return when (weaponClass) {
             WeaponClass.ONE_TAP -> FreeFireHeadshotPlan(
                 weaponClass = weaponClass,
-                general = (100 + hardwareDampening).coerceIn(90, 100),
-                redDot = (98 + hardwareDampening).coerceIn(88, 100),
-                scope2x = (88 + hardwareDampening).coerceIn(76, 95),
-                scope4x = (80 + hardwareDampening).coerceIn(68, 90),
-                sniperScope = 62,
-                freeLook = 72,
-                fireButtonSizePct = if (maxRefreshHz >= 90f) 42 else 44,
+                general = (192 + hardwareDampening).coerceIn(176, 198),
+                redDot = (182 + hardwareDampening).coerceIn(168, 190),
+                scope2x = (158 + hardwareDampening).coerceIn(144, 168),
+                scope4x = (146 + hardwareDampening).coerceIn(132, 156),
+                sniperScope = 96,
+                freeLook = 132,
+                fireButtonSizePct = if (maxRefreshHz >= 90f) 42 else 45,
                 recommendedPreset = SensiPreset.FAST_DRAG,
                 recommendedBoostPct = if (totalRamMb >= 8_000L) 7 else 9,
-                dragTechniqueEn = "Start aim at chest/neck • Quick straight or slight J-drag up from low Fire Button (42–44%), then release.",
-                dragTechniqueBn = "এইম শত্রুর বুক/ঘাড়ে রেখে নিচে থাকা Fire Button (৪২–৪৪%) থেকে দ্রুত সোজা বা হালকা J-ড্র্যাগ উপরে টানুন।"
+                quickTipEn = "Chest start • Short J-drag up • Fire 42–45%",
+                quickTipBn = "বুক থেকে হালকা J-ড্র্যাগ • Fire ৪২–৪৫%",
+                dragTechniqueEn = "0–200 Scale • Start reticle near chest/neck, then flick quickly upward (or gentle J-curve) from a low Fire Button (42–45%). Release cleanly after 1 shot.",
+                dragTechniqueBn = "০–২০০ স্কেল • এইম শত্রুর বুক/ঘাড়ে রেখে নিচের দিকের Fire Button (৪২–৪৫%) থেকে দ্রুত সোজা বা হালকা J-ড্র্যাগ করে ছেড়ে দিন।"
             )
 
             WeaponClass.SMG_DRAG -> FreeFireHeadshotPlan(
                 weaponClass = weaponClass,
-                general = (98 + hardwareDampening).coerceIn(88, 100),
-                redDot = (94 + hardwareDampening).coerceIn(84, 98),
-                scope2x = (85 + hardwareDampening).coerceIn(74, 92),
-                scope4x = (76 + hardwareDampening).coerceIn(66, 86),
-                sniperScope = 58,
-                freeLook = 68,
+                general = (185 + hardwareDampening).coerceIn(172, 192),
+                redDot = (175 + hardwareDampening).coerceIn(162, 184),
+                scope2x = (160 + hardwareDampening).coerceIn(148, 168),
+                scope4x = (148 + hardwareDampening).coerceIn(136, 158),
+                sniperScope = 94,
+                freeLook = 126,
                 fireButtonSizePct = 46,
                 recommendedPreset = SensiPreset.BALANCED,
                 recommendedBoostPct = if (totalRamMb >= 8_000L) 4 else 6,
-                dragTechniqueEn = "Rest reticle at upper chest • Smooth continuous upward drag matching target movement without shaking screen.",
-                dragTechniqueBn = "রেটিকেল বুক বরাবর রেখে শত্রুর নড়াচড়া অনুযায়ী স্মুথভাবে উপরে ড্র্যাগ ধরে রাখুন (+৪–৬% অ্যান্টি-শেক)।"
+                quickTipEn = "Smooth steady drag • Anti-shake +4–6%",
+                quickTipBn = "স্মুথ ড্র্যাগ ধরে রাখুন • অ্যান্টি-শেক +৪–৬%",
+                dragTechniqueEn = "0–200 Scale • Keep crosshair at upper chest while moving, then drag steadily upward matching enemy strafe speed. Moderate boost avoids spray shake.",
+                dragTechniqueBn = "০–২০০ স্কেল • শত্রুর নড়াচড়ার সাথে তাল মিলিয়ে বুক থেকে স্মুথভাবে উপরে ড্র্যাগ ধরে রাখুন। হালকা DPI (+৪–৬%) স্প্রে কাঁপতে দেয় না।"
             )
 
             WeaponClass.AR_PRECISION -> FreeFireHeadshotPlan(
                 weaponClass = weaponClass,
-                general = (94 + hardwareDampening).coerceIn(84, 98),
-                redDot = (90 + hardwareDampening).coerceIn(80, 95),
-                scope2x = (84 + hardwareDampening).coerceIn(74, 90),
-                scope4x = (78 + hardwareDampening).coerceIn(68, 86),
-                sniperScope = 55,
-                freeLook = 65,
+                general = (178 + hardwareDampening).coerceIn(164, 186),
+                redDot = (168 + hardwareDampening).coerceIn(156, 178),
+                scope2x = (158 + hardwareDampening).coerceIn(146, 166),
+                scope4x = (150 + hardwareDampening).coerceIn(138, 160),
+                sniperScope = 92,
+                freeLook = 120,
                 fireButtonSizePct = 48,
                 recommendedPreset = SensiPreset.BALANCED,
                 recommendedBoostPct = 4,
-                dragTechniqueEn = "Tap 2–3 burst shots or micro-drag upward at mid-range; lower 2x/4x prevents scope bounce.",
-                dragTechniqueBn = "মিড-রেঞ্জে ২–৩ গুলি বার্স্ট বা হালকা উপরে ড্র্যাগ দিন; ব্যালেন্সড 2x/4x স্কোপ কাঁপতে দেবে না।"
+                quickTipEn = "2–3 shot bursts • Steady 2x/4x lock",
+                quickTipBn = "২–৩ গুলি বার্স্ট • স্থির 2x/4x কন্ট্রোল",
+                dragTechniqueEn = "0–200 Scale • Fire controlled 2–3 round bursts with subtle upward pull on mid/long range targets. Balanced 2x/4x prevents scope bounce.",
+                dragTechniqueBn = "০–২০০ স্কেল • মিড/লং রেঞ্জে ২–৩ গুলি বার্স্ট করে হালকা উপরে টানুন। ব্যালেন্সড 2x/4x স্কোপকে স্থির রাখে।"
+            )
+
+            WeaponClass.AWM_SNIPER -> FreeFireHeadshotPlan(
+                weaponClass = weaponClass,
+                general = (172 + hardwareDampening).coerceIn(158, 180),
+                redDot = (162 + hardwareDampening).coerceIn(148, 172),
+                scope2x = (146 + hardwareDampening).coerceIn(134, 156),
+                scope4x = (134 + hardwareDampening).coerceIn(122, 144),
+                sniperScope = (98 + (hardwareDampening / 2)).coerceIn(88, 102),
+                freeLook = 115,
+                fireButtonSizePct = 48,
+                recommendedPreset = SensiPreset.BALANCED,
+                recommendedBoostPct = 2,
+                quickTipEn = "Fire → Quick-Switch → Fire • Keep steady FPS",
+                quickTipBn = "ফায়ার → কুইক সুইচ → ফায়ার • স্থির FPS রাখুন",
+                dragTechniqueEn = "Double AWM Fast Reload (0–200 Scale) • Turn ON 'Quick Weapon Switch' + set AWM Sniping to 'Normal'. Sequence: Fire A → Tap Quick-Switch → Fire B. Keep FPS steady (NOT dropped) for crisp switch timing & low touch lag.",
+                dragTechniqueBn = "ডাবল AWM ফাস্ট সুইচ (০–২০০ স্কেল) • সেটিংসে 'Quick Weapon Switch' ON ও AWM Sniping 'Normal' রাখুন। নিয়ম: ফায়ার A → কুইক সুইচ → ফায়ার B। ফ্রেম ড্রপ নয়, বরং স্থির 60/90/120 FPS রাখলে সুইচ টাইমিং সবচেয়ে দ্রুত হয়!"
             )
         }
     }

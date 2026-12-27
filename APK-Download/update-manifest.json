@@ -1,11 +1,11 @@
 {
   "packageName": "com.aistudio.ultrafps.tnaqvx",
-  "versionCode": 12,
-  "versionName": "2.1.0",
-  "apkUrl": "https://github.com/TanvirAhmedgpt/Ultra-FPS-BOOST-/releases/download/v2.1.0/ULTRA-FPS-v2.1.0-debug.apk",
-  "sha256": "0eba0226212839addb5fa55768d982da8ae3597959f160d7aeab55c284fa7575",
-  "releaseNotes": "v2.1.0: Single unified Pro ROG Gaming HUD (no split quick-bars), Free Fire Headshot Pro Lab (1-Tap SG / SMG / AR calibrated Gen/Red Dot/2x/4x/Fire% sliders), Dual-Dot Head-Level Lock Reticle + Drag-Head Rail + Fire-Button Custom HUD Calibrator, live DPI -/+ inside unified HUD, and sharper cyber-glass UI.",
+  "versionCode": 13,
+  "versionName": "2.2.0",
+  "apkUrl": "https://github.com/TanvirAhmedgpt/Ultra-FPS-BOOST-/releases/download/v2.2.0/ULTRA-FPS-v2.2.0-debug.apk",
+  "sha256": "1cc7e3b9415a9f1bc30c04f43eae1469a7e823e17866be71b901b37811b6d489",
+  "releaseNotes": "v2.2.0: Mandatory Shizuku launch popup (Play Store / GitHub APK / Allow / Visual Guide), completely redesigned 5-step Visual Setup Guide with Double AWM quick-switch guide & troubleshooting FAQ, 4 separate weapon buttons in Floating HUD (1-TAP | SMG | AR | AWM) using Free Fire OB46-OB50+ 0-200 scale, dedicated AWM Sniper mode, and draggable/lockable Fire-Button Calibrator overlay with size controls.",
   "mandatory": true,
-  "minSupportedVersion": 12,
+  "minSupportedVersion": 13,
   "releaseDate": "2026-12-27"
 }

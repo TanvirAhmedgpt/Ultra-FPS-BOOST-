@@ -102,42 +102,48 @@ fun HeadshotProLabCard(
                     )
                 }
             }
-            StatusPill(text = "${deviceProfile.maxSupportedRefreshRateHz.toInt()}HZ TUNED", color = EmeraldSafe)
+            StatusPill(text = "0–200 SCALE", color = EmeraldSafe)
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Weapon Class Picker (1-TAP SG/DE, SMG Drag, AR Scope)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            WeaponClass.entries.forEach { w ->
-                val active = selectedWeapon == w
-                val accent = when (w) {
-                    WeaponClass.ONE_TAP -> ElectricCyan
-                    WeaponClass.SMG_DRAG -> EmeraldSafe
-                    WeaponClass.AR_PRECISION -> PlasmaPurple
-                }
-                OutlinedButton(
-                    onClick = { onSelectWeapon(w) },
-                    border = BorderStroke(1.dp, if (active) accent else HudBorder),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = if (active) accent.copy(alpha = 0.22f) else VoidBlack.copy(alpha = 0.35f),
-                        contentColor = if (active) accent else TextSecondary
-                    ),
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("headshot_weapon_${w.name.lowercase()}")
+        // 2x2 Weapon Class Picker (1-TAP, SMG, AR, AWM Sniper)
+        val rows = WeaponClass.entries.chunked(2)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            rows.forEach { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = localizedText(languageMode, w.labelEn, w.labelBn),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    pair.forEach { w ->
+                        val active = selectedWeapon == w
+                        val accent = when (w) {
+                            WeaponClass.ONE_TAP -> ElectricCyan
+                            WeaponClass.SMG_DRAG -> EmeraldSafe
+                            WeaponClass.AR_PRECISION -> PlasmaPurple
+                            WeaponClass.AWM_SNIPER -> AmberWarm
+                        }
+                        OutlinedButton(
+                            onClick = { onSelectWeapon(w) },
+                            border = BorderStroke(if (active) 1.5.dp else 1.dp, if (active) accent else HudBorder),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (active) accent.copy(alpha = 0.24f) else VoidBlack.copy(alpha = 0.4f),
+                                contentColor = if (active) accent else TextSecondary
+                            ),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("headshot_weapon_${w.name.lowercase()}")
+                        ) {
+                            Text(
+                                text = "${w.shortCode}  •  ${localizedText(languageMode, w.labelEn, w.labelBn)}",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -152,7 +158,7 @@ fun HeadshotProLabCard(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // 2x3 Slider Calibration Box
+        // 2x3 Calibration Box (Free Fire OB46–OB50+ 0–200 Scale)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -169,12 +175,17 @@ fun HeadshotProLabCard(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SliderBadge("GENERAL", "${plan.general}", ElectricCyan, Modifier.weight(1f))
                 SliderBadge("RED DOT", "${plan.redDot}", EmeraldSafe, Modifier.weight(1f))
-                SliderBadge("FIRE BTN", "${plan.fireButtonSizePct}%", AmberWarm, Modifier.weight(1f))
+                SliderBadge("2X SCOPE", "${plan.scope2x}", PlasmaPurple, Modifier.weight(1f))
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SliderBadge("2X SCOPE", "${plan.scope2x}", PlasmaPurple, Modifier.weight(1f))
                 SliderBadge("4X SCOPE", "${plan.scope4x}", ElectricCyan, Modifier.weight(1f))
+                SliderBadge("SNIPER", "${plan.sniperScope}", AmberWarm, Modifier.weight(1f))
+                SliderBadge("FIRE BTN", "${plan.fireButtonSizePct}%", EmeraldSafe, Modifier.weight(1f))
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SliderBadge("FREE LOOK", "${plan.freeLook}", TextPrimary, Modifier.weight(1f))
                 SliderBadge("TOUCH+", "+${plan.recommendedBoostPct}%", EmeraldSafe, Modifier.weight(1f))
+                SliderBadge("DPI PROFILE", plan.recommendedPreset.shortCode, AmberWarm, Modifier.weight(1f))
             }
         }
 

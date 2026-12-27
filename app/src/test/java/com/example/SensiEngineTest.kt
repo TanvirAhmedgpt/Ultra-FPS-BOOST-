@@ -71,8 +71,11 @@ class SensiEngineTest {
     fun weaponSensiEngine_calibratesPerHardwareAndWeapon() {
         val lowEndOneTap = com.example.engine.WeaponSensiEngine.calculate(3_000L, 60f, com.example.model.WeaponClass.ONE_TAP)
         val flagshipOneTap = com.example.engine.WeaponSensiEngine.calculate(12_000L, 120f, com.example.model.WeaponClass.ONE_TAP)
+        val awmPlan = com.example.engine.WeaponSensiEngine.calculate(6_000L, 90f, com.example.model.WeaponClass.AWM_SNIPER)
 
         assertTrue("Expected higher General sensi on low-end 60Hz than flagship 120Hz", lowEndOneTap.general >= flagshipOneTap.general)
+        assertTrue("0-200 scale General should stay within 165..200", lowEndOneTap.general in 165..200 && flagshipOneTap.general in 165..200)
+        assertTrue("AWM Sniper Scope should be lower for flick precision", awmPlan.sniperScope in 80..110)
         assertTrue("Fire button should remain in 40..52 sweet spot", flagshipOneTap.fireButtonSizePct in 40..52)
         assertEquals(com.example.model.SensiPreset.FAST_DRAG, flagshipOneTap.recommendedPreset)
 
@@ -81,6 +84,8 @@ class SensiEngineTest {
         assertEquals(com.example.model.WeaponClass.SMG_DRAG, w)
         w = w.next()
         assertEquals(com.example.model.WeaponClass.AR_PRECISION, w)
+        w = w.next()
+        assertEquals(com.example.model.WeaponClass.AWM_SNIPER, w)
         w = w.next()
         assertEquals(com.example.model.WeaponClass.ONE_TAP, w)
     }

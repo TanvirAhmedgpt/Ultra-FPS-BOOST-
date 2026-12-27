@@ -90,6 +90,13 @@ class FloatingAssistantService : Service() {
     private var dragGuideHeightDp: Int = 88
     private var headMarkerEnabled: Boolean = true
     private var fireButtonGuideEnabled: Boolean = false
+    private var fireGuideX: Int = -1
+    private var fireGuideY: Int = -1
+    private var fireGuideLocked: Boolean = false
+    private var fireGuideScalePct: Int = 44
+    private var fireGuidePosLoaded: Boolean = false
+    private var fireZoneGuideParams: WindowManager.LayoutParams? = null
+    private var fireZoneGuideLastLocked: Boolean? = null
     private var weaponClass: com.example.model.WeaponClass = com.example.model.WeaponClass.ONE_TAP
     private var crosshairScale: Int = 100
     private var crosshairAlpha: Int = 90
@@ -254,6 +261,13 @@ class FloatingAssistantService : Service() {
                 dragGuideHeightDp = s.dragGuideHeightDp
                 headMarkerEnabled = s.headMarkerEnabled
                 fireButtonGuideEnabled = s.fireButtonGuideEnabled
+                fireGuideLocked = s.fireGuideLocked
+                fireGuideScalePct = s.fireGuideScalePct
+                if (!fireGuidePosLoaded) {
+                    fireGuideX = s.fireGuideX
+                    fireGuideY = s.fireGuideY
+                    fireGuidePosLoaded = true
+                }
                 weaponClass = s.weaponClass
                 crosshairScale = s.crosshairScale
                 crosshairAlpha = s.crosshairAlpha
@@ -343,7 +357,15 @@ class FloatingAssistantService : Service() {
                 savedBubbleY = -1
                 savedPanelX = -1
                 savedPanelY = -1
-                scope.launch { prefs.resetFloatingPositions() }
+                fireGuideX = -1
+                fireGuideY = -1
+                fireGuideLocked = false
+                fireZoneGuideLastLocked = null
+                scope.launch {
+                    prefs.resetFloatingPositions()
+                    prefs.saveFireGuidePosition(-1, -1)
+                    prefs.setFireGuideLocked(false)
+                }
                 if (panelRefs != null) {
                     panelParams?.let { p ->
                         p.x = defaultPanelX()
@@ -358,7 +380,11 @@ class FloatingAssistantService : Service() {
                         runCatching { windowManager?.updateViewLayout(bubbleRefs?.root, b) }
                     }
                 }
-                Toast.makeText(this, "HUD position reset", Toast.LENGTH_SHORT).show()
+                if (fireZoneGuideView != null) {
+                    removeFireZoneGuideView()
+                    syncFireZoneGuideVisibility(_detectedActiveGame.value)
+                }
+                Toast.makeText(this, "HUD & Calibrator position reset", Toast.LENGTH_SHORT).show()
                 return START_STICKY
             }
         }
@@ -529,31 +555,73 @@ class FloatingAssistantService : Service() {
             onToggleFireCal = {
                 val nextCal = !fireButtonGuideEnabled
                 fireButtonGuideEnabled = nextCal
-                scope.launch { (application as UltraFpsApp).container.preferences.setFireButtonGuideEnabled(nextCal) }
+                if (nextCal && fireGuideLocked && fireGuideX < 0) {
+                    fireGuideLocked = false
+                }
+                scope.launch {
+                    val prefsRepo = (application as UltraFpsApp).container.preferences
+                    prefsRepo.setFireButtonGuideEnabled(nextCal)
+                    if (nextCal && fireGuideX < 0) {
+                        prefsRepo.setFireGuideLocked(false)
+                    }
+                }
                 syncFireZoneGuideVisibility(_detectedActiveGame.value)
                 Toast.makeText(
                     this,
-                    if (nextCal) "Fire-Button Calibrator ON (Custom HUD)" else "Fire-Button Calibrator OFF",
+                    if (nextCal) {
+                        if (fireGuideLocked) "Fire Guide ON (Locked)" else "Drag circle to Fire Button, then tap LOCK"
+                    } else {
+                        "Fire-Button Calibrator OFF"
+                    },
                     Toast.LENGTH_SHORT
                 ).show()
                 refreshPanelUI()
             },
-            onCycleWeapon = {
-                val nextWeapon = weaponClass.next()
-                weaponClass = nextWeapon
+            onToggleFireCalLock = {
+                val nextLocked = !fireGuideLocked
+                fireGuideLocked = nextLocked
+                scope.launch {
+                    (application as UltraFpsApp).container.preferences.setFireGuideLocked(nextLocked)
+                }
+                syncFireZoneGuideVisibility(_detectedActiveGame.value)
+                Toast.makeText(
+                    this,
+                    if (nextLocked) "Fire Guide LOCKED • Touches pass through" else "UNLOCKED • Drag ring onto Fire Button",
+                    Toast.LENGTH_SHORT
+                ).show()
+                refreshPanelUI()
+            },
+            onAdjustFireCalSize = { delta ->
+                val nextSize = (fireGuideScalePct + delta).coerceIn(35, 65)
+                fireGuideScalePct = nextSize
+                scope.launch {
+                    (application as UltraFpsApp).container.preferences.setFireGuideScalePct(nextSize)
+                }
+                fireZoneGuideView?.updateState(nextSize, fireGuideLocked)
+                refreshPanelUI()
+            },
+            onSelectWeapon = { selectedWeapon ->
+                weaponClass = selectedWeapon
                 val prof = telemetryMonitor?.readDeviceProfile()
                 val plan = if (prof != null) {
-                    com.example.engine.WeaponSensiEngine.calculate(prof, nextWeapon)
+                    com.example.engine.WeaponSensiEngine.calculate(prof, selectedWeapon)
                 } else {
-                    com.example.engine.WeaponSensiEngine.calculate(6_000L, 60f, nextWeapon)
+                    com.example.engine.WeaponSensiEngine.calculate(6_000L, 60f, selectedWeapon)
                 }
                 sensiPreset = plan.recommendedPreset
                 customSensiBoostPct = plan.recommendedBoostPct
+                val updateGuideSize = !fireGuideLocked
+                if (updateGuideSize) {
+                    fireGuideScalePct = plan.fireButtonSizePct.coerceIn(35, 65)
+                }
                 val app = application as UltraFpsApp
                 scope.launch {
-                    app.container.preferences.setWeaponClass(nextWeapon)
+                    app.container.preferences.setWeaponClass(selectedWeapon)
                     app.container.preferences.setSensiPreset(plan.recommendedPreset)
                     app.container.preferences.setCustomSensiBoostPct(plan.recommendedBoostPct)
+                    if (updateGuideSize) {
+                        app.container.preferences.setFireGuideScalePct(fireGuideScalePct)
+                    }
                     app.container.sensiManager.applySensiPreset(
                         preset = plan.recommendedPreset,
                         customBoostPct = plan.recommendedBoostPct,
@@ -561,9 +629,10 @@ class FloatingAssistantService : Service() {
                     )
                     Toast.makeText(
                         this@FloatingAssistantService,
-                        "${nextWeapon.labelEn}: Gen ${plan.general} • Red ${plan.redDot} • Fire ${plan.fireButtonSizePct}%",
+                        "${selectedWeapon.shortCode}: GEN ${plan.general} • RED ${plan.redDot} • SNP ${plan.sniperScope}",
                         Toast.LENGTH_SHORT
                     ).show()
+                    fireZoneGuideView?.updateState(fireGuideScalePct, fireGuideLocked)
                     refreshPanelUI()
                     refreshBubbleUI()
                 }
@@ -681,6 +750,7 @@ class FloatingAssistantService : Service() {
                 .start()
         }
         refreshPanelUI()
+        syncFireZoneGuideVisibility(_detectedActiveGame.value)
         updateNotification()
     }
 
@@ -855,15 +925,22 @@ class FloatingAssistantService : Service() {
         refs.tempValue.text = "${snap.batteryTempCelsius.toInt()}°C"
         refs.pingValue.text = latestPingText
 
-        // Update calibrated Free Fire Weapon Sensi readout inside HUD
+        // Update calibrated Free Fire 0-200 Weapon Sensi readout inside HUD
         val prof = telemetryMonitor?.readDeviceProfile()
         val weaponPlan = if (prof != null) {
             com.example.engine.WeaponSensiEngine.calculate(prof, weaponClass)
         } else {
             com.example.engine.WeaponSensiEngine.calculate(6_000L, snap.maxRefreshRateHz, weaponClass)
         }
-        refs.weaponBadgeButton.text = "${weaponClass.shortCode} ↻"
-        refs.weaponSensiLineText.text = "GEN ${weaponPlan.general} • RED ${weaponPlan.redDot} • 2X ${weaponPlan.scope2x} • FIRE ${weaponPlan.fireButtonSizePct}%"
+        FloatingHudViews.styleWeaponButtons(this, refs.weaponButtons, weaponClass)
+        refs.weaponSensiRow1Text.text = "GEN ${weaponPlan.general} • RED ${weaponPlan.redDot} • 2X ${weaponPlan.scope2x}"
+        refs.weaponSensiRow2Text.text = "4X ${weaponPlan.scope4x} • SNP ${weaponPlan.sniperScope} • FIRE ${weaponPlan.fireButtonSizePct}%"
+        refs.weaponTipText.text = weaponPlan.quickTipEn
+
+        // Show Fire-Button Calibrator Drag/Lock + Size deck when CAL is active
+        refs.calControlsRow.visibility = if (fireButtonGuideEnabled) android.view.View.VISIBLE else android.view.View.GONE
+        FloatingHudViews.styleCalLockButton(refs.calLockButton, this, fireGuideLocked)
+        refs.calSizeText.text = "${fireGuideScalePct}%"
 
         FloatingHudViews.styleBoostButton(refs.boostToggleButton, this, boostActive)
         val dndOn = boost?.autoDndApplied == true
@@ -1308,49 +1385,133 @@ class FloatingAssistantService : Service() {
     private fun syncFireZoneGuideVisibility(activePackage: String?) {
         val shouldShow = fireButtonGuideEnabled &&
             PermissionHelper.canDrawOverlays(this) &&
-            GameDetector.isFreeFirePackage(activePackage)
+            (GameDetector.isFreeFirePackage(activePackage) || panelRefs != null)
         if (!shouldShow) {
             removeFireZoneGuideView()
             return
         }
-        val prof = telemetryMonitor?.readDeviceProfile()
-        val plan = if (prof != null) {
-            com.example.engine.WeaponSensiEngine.calculate(prof, weaponClass)
-        } else {
-            com.example.engine.WeaponSensiEngine.calculate(6_000L, 60f, weaponClass)
-        }
-        val existing = fireZoneGuideView
-        if (existing != null) {
-            existing.updateFirePct(plan.fireButtonSizePct)
-            return
-        }
-        val view = FloatingFireZoneGuideView(this, recommendedFirePct = plan.fireButtonSizePct)
-        val params = WindowManager.LayoutParams(
-            dp(96),
-            dp(168),
-            overlayType(),
+
+        val guideW = dp(122)
+        val guideH = dp(178)
+        val flags = if (fireGuideLocked) {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        } else {
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        }
+
+        val existing = fireZoneGuideView
+        val existingParams = fireZoneGuideParams
+        if (existing != null && existingParams != null) {
+            existing.updateState(fireGuideScalePct, fireGuideLocked)
+            if (fireZoneGuideLastLocked != fireGuideLocked) {
+                existingParams.flags = flags
+                fireZoneGuideLastLocked = fireGuideLocked
+                attachFireGuideTouchBehavior(existing, existingParams, guideW, guideH)
+                runCatching { windowManager?.updateViewLayout(existing, existingParams) }
+            }
+            return
+        }
+
+        val startX = if (fireGuideX >= 0) {
+            fireGuideX.coerceIn(0, (screenWidth() - guideW).coerceAtLeast(0))
+        } else {
+            (screenWidth() - guideW - dp(38)).coerceAtLeast(0)
+        }
+        val startY = if (fireGuideY >= 0) {
+            fireGuideY.coerceIn(dp(20), (screenHeight() - guideH - dp(12)).coerceAtLeast(dp(20)))
+        } else {
+            (screenHeight() - guideH - dp(34)).coerceAtLeast(dp(20))
+        }
+
+        val view = FloatingFireZoneGuideView(
+            context = this,
+            fireScalePct = fireGuideScalePct,
+            isLocked = fireGuideLocked
+        )
+        val params = WindowManager.LayoutParams(
+            guideW,
+            guideH,
+            overlayType(),
+            flags,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.BOTTOM or Gravity.END
-            x = dp(52)
-            y = dp(42)
+            gravity = Gravity.TOP or Gravity.START
+            x = startX
+            y = startY
         }
+
         fireZoneGuideView = view
+        fireZoneGuideParams = params
+        fireZoneGuideLastLocked = fireGuideLocked
+        attachFireGuideTouchBehavior(view, params, guideW, guideH)
         runCatching { windowManager?.addView(view, params) }
+    }
+
+    private fun attachFireGuideTouchBehavior(
+        view: FloatingFireZoneGuideView,
+        params: WindowManager.LayoutParams,
+        guideW: Int,
+        guideH: Int
+    ) {
+        if (fireGuideLocked) {
+            view.setOnTouchListener(null)
+            return
+        }
+        var initX = 0
+        var initY = 0
+        var rawDownX = 0f
+        var rawDownY = 0f
+        var moved = false
+        view.setOnTouchListener { _, event ->
+            if (fireGuideLocked) return@setOnTouchListener false
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    initX = params.x
+                    initY = params.y
+                    rawDownX = event.rawX
+                    rawDownY = event.rawY
+                    moved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - rawDownX
+                    val dy = event.rawY - rawDownY
+                    if (abs(dx) > 4f || abs(dy) > 4f) moved = true
+                    params.x = (initX + dx).toInt().coerceIn(0, (screenWidth() - guideW).coerceAtLeast(0))
+                    params.y = (initY + dy).toInt().coerceIn(dp(20), (screenHeight() - guideH - dp(8)).coerceAtLeast(dp(20)))
+                    runCatching { windowManager?.updateViewLayout(view, params) }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (moved) {
+                        fireGuideX = params.x
+                        fireGuideY = params.y
+                        scope.launch {
+                            (application as UltraFpsApp).container.preferences.saveFireGuidePosition(params.x, params.y)
+                        }
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
     }
 
     private fun removeFireZoneGuideView() {
         fireZoneGuideView?.let { runCatching { windowManager?.removeView(it) } }
         fireZoneGuideView = null
+        fireZoneGuideParams = null
+        fireZoneGuideLastLocked = null
     }
 
     private fun removePanelView() {
         panelRefs?.root?.let { runCatching { windowManager?.removeView(it) } }
         panelRefs = null
         panelParams = null
+        syncFireZoneGuideVisibility(_detectedActiveGame.value)
     }
 
     private fun removeBubbleView() {

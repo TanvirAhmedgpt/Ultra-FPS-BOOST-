@@ -106,6 +106,9 @@ fun AssistantScreen(
     onToggleDragGuide: (Boolean) -> Unit = {},
     onChangeDragGuideHeight: (Int) -> Unit = {},
     onToggleFireButtonGuide: (Boolean) -> Unit = {},
+    onToggleFireGuideLocked: (Boolean) -> Unit = {},
+    onChangeFireGuideScale: (Int) -> Unit = {},
+    onResetFireGuidePosition: () -> Unit = {},
     onSelectCrosshairStyle: (com.example.model.CrosshairStyle) -> Unit,
     onSelectCrosshairColor: (com.example.model.CrosshairColor) -> Unit,
     onChangeCrosshairScale: (Int) -> Unit,
@@ -389,11 +392,33 @@ fun AssistantScreen(
                                 "TEMP", "${telemetry.batteryTempCelsius.toInt()}°C",
                                 "PING", telemetry.networkPingMs?.let { "${it}ms" } ?: "--"
                             )
-                            PreviewRow(
-                                settings.weaponClass.shortCode, "GEN/RED/FIRE%",
-                                "DPI", "+${settings.customSensiBoostPct}%"
-                            )
-                            PreviewRow("AIM • RAIL • CAL", "1-TAP", "BOOST", if (boostState.isBoostActive) "ON" else "OFF")
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                com.example.model.WeaponClass.entries.forEach { wc ->
+                                    val selected = wc == settings.weaponClass
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(if (selected) ElectricCyan else HudCardElevated)
+                                            .padding(vertical = 2.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = wc.shortCode,
+                                            fontSize = 7.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (selected) VoidBlack else TextSecondary
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(3.dp))
+                            PreviewRow("0–200 SCALE", "GEN/SNP", "DPI", "+${settings.customSensiBoostPct}%")
+                            PreviewRow("AIM • RAIL • CAL", "LOCK", "BOOST", if (boostState.isBoostActive) "ON" else "OFF")
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -739,13 +764,81 @@ fun AssistantScreen(
                             title = localizedText(languageMode, "Fire-Button Sweet-Spot Calibrator", "ফায়ার বাটন পজিশন ক্যালিব্রেটর"),
                             subtitle = localizedText(
                                 languageMode,
-                                "Shows optimal bottom-right Fire Button circle & drag lane inside Free Fire Custom HUD setup.",
-                                "ফ্রি ফায়ারের Custom HUD-এ Fire বাটনের আদর্শ জায়গা ও সাইজ মাপার গোল গাইড দেখায়।"
+                                "Drag circle onto your Fire Button in Custom HUD, resize it, then tap LOCK so touches pass 100% through!",
+                                "গোল সার্কেলটি ফায়ার বাটনের ওপর টেনে বসান, সাইজ মেলান, তারপর LOCK করুন — কোনো টাচ আটকাবে না!"
                             ),
                             checked = settings.fireButtonGuideEnabled,
                             onCheckedChange = onToggleFireButtonGuide,
                             tag = "assistant_fire_calibrator_switch"
                         )
+                        if (settings.fireButtonGuideEnabled) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(VoidBlack.copy(alpha = 0.55f))
+                                    .border(
+                                        1.dp,
+                                        if (settings.fireGuideLocked) EmeraldSafe.copy(alpha = 0.65f) else AmberWarm.copy(alpha = 0.65f),
+                                        RoundedCornerShape(12.dp)
+                                    )
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Button(
+                                        onClick = { onToggleFireGuideLocked(!settings.fireGuideLocked) },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (settings.fireGuideLocked) EmeraldSafe else AmberWarm,
+                                            contentColor = VoidBlack
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1.2f)
+                                            .testTag("assistant_fire_cal_lock_button")
+                                    ) {
+                                        Text(
+                                            text = if (settings.fireGuideLocked) {
+                                                localizedText(languageMode, "LOCKED (UNLOCK)", "লকড (আনলক)")
+                                            } else {
+                                                localizedText(languageMode, "LOCK POSITION", "পজিশন লক করুন")
+                                            },
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 11.sp,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = onResetFireGuidePosition,
+                                        border = BorderStroke(1.dp, ElectricCyan),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ElectricCyan),
+                                        modifier = Modifier
+                                            .weight(0.8f)
+                                            .testTag("assistant_fire_cal_reset_button")
+                                    ) {
+                                        Text(
+                                            localizedText(languageMode, "RESET", "রিসেট"),
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                }
+                                ReticleSliderRow(
+                                    label = localizedText(
+                                        languageMode,
+                                        "Fire Circle Size: ${settings.fireGuideScalePct}%",
+                                        "ফায়ার সার্কেল সাইজ: ${settings.fireGuideScalePct}%"
+                                    ),
+                                    value = settings.fireGuideScalePct.toFloat(),
+                                    range = 35f..65f,
+                                    onChange = { onChangeFireGuideScale(it.toInt()) }
+                                )
+                            }
+                        }
                     }
                 }
             }

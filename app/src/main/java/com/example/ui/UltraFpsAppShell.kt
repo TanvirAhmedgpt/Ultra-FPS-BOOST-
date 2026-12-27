@@ -317,7 +317,9 @@ fun UltraFpsAppShell(
                     onRetryCheck = { viewModel.checkForUpdates() }
                 )
             } else if (currentRoute != AppRoutes.SPLASH && currentRoute != AppRoutes.PERMISSIONS && currentRoute != AppRoutes.GUIDE) {
+                var shizukuPopupDismissed by rememberSaveable { mutableStateOf(false) }
                 var wizardDismissedThisSession by rememberSaveable { mutableStateOf(false) }
+                val shizukuNotReady = sensiState.shizukuStatus != com.example.model.ShizukuStatus.READY
                 val coreMissing = permissions.any {
                     it.isSupportedOnDevice && !it.isGranted && (
                         it.key == com.example.model.PermissionKey.OVERLAY ||
@@ -325,7 +327,21 @@ fun UltraFpsAppShell(
                             it.key == com.example.model.PermissionKey.NOTIFICATIONS
                         )
                 }
-                if (coreMissing && !wizardDismissedThisSession) {
+                if (shizukuNotReady && !shizukuPopupDismissed) {
+                    com.example.ui.components.ShizukuRequiredDialog(
+                        languageMode = settings.languageMode,
+                        shizukuStatus = sensiState.shizukuStatus,
+                        onRefresh = { viewModel.refreshShizukuStatus() },
+                        onOpenPlayStore = { viewModel.openShizukuPlayStore() },
+                        onOpenGitHub = { viewModel.openShizukuGitHub() },
+                        onConnectOrAllow = { viewModel.requestOrConnectShizuku() },
+                        onOpenGuide = {
+                            shizukuPopupDismissed = true
+                            navigateToScreen(AppRoutes.GUIDE)
+                        },
+                        onContinueLimited = { shizukuPopupDismissed = true }
+                    )
+                } else if (coreMissing && !wizardDismissedThisSession) {
                     com.example.ui.components.AutoPermissionWizardDialog(
                         languageMode = settings.languageMode,
                         permissions = permissions,
@@ -511,6 +527,9 @@ private fun UltraFpsNavHost(
                 onToggleDragGuide = { viewModel.setDragGuideEnabled(it) },
                 onChangeDragGuideHeight = { viewModel.setDragGuideHeightDp(it) },
                 onToggleFireButtonGuide = { viewModel.setFireButtonGuideEnabled(it) },
+                onToggleFireGuideLocked = { viewModel.setFireGuideLocked(it) },
+                onChangeFireGuideScale = { viewModel.setFireGuideScalePct(it) },
+                onResetFireGuidePosition = { viewModel.resetFireGuidePosition() },
                 onSelectCrosshairStyle = { viewModel.setCrosshairStyle(it) },
                 onSelectCrosshairColor = { viewModel.setCrosshairColor(it) },
                 onChangeCrosshairScale = { viewModel.setCrosshairScale(it) },
