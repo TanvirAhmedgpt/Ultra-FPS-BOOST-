@@ -25,6 +25,8 @@ class GameSpaceBootReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                UpdateCheckWorker.schedulePeriodic(context)
+                UpdateCheckWorker.checkSoonOnce(context)
                 val settings = app.container.preferences.settingsFlow.first()
                 if (settings.autoStartAssistant &&
                     (PermissionHelper.hasUsageStatsAccess(context) || PermissionHelper.hasAccessibilityServiceEnabled(context))

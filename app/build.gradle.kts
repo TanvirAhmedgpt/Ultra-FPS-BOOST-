@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.ultrafps.tnaqvx"
     minSdk = 24
     targetSdk = 37
-    versionCode = 10
-    versionName = "1.9.0"
+    versionCode = 11
+    versionName = "2.0.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -124,6 +124,7 @@ dependencies {
   implementation(libs.okhttp)
   // implementation(libs.play.services.location)
   implementation(libs.retrofit)
+  implementation(libs.androidx.work.runtime.ktx)
   implementation(libs.shizuku.api)
   implementation(libs.shizuku.provider)
   testImplementation(libs.androidx.compose.ui.test.junit4)

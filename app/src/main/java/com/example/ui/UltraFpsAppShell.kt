@@ -29,6 +29,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -307,6 +310,28 @@ fun UltraFpsAppShell(
                     onInstallUpdate = { path -> viewModel.installDownloadedUpdate(context, path) },
                     onRetryCheck = { viewModel.checkForUpdates() }
                 )
+            } else if (currentRoute != AppRoutes.SPLASH && currentRoute != AppRoutes.PERMISSIONS && currentRoute != AppRoutes.GUIDE) {
+                var wizardDismissedThisSession by rememberSaveable { mutableStateOf(false) }
+                val coreMissing = permissions.any {
+                    it.isSupportedOnDevice && !it.isGranted && (
+                        it.key == com.example.model.PermissionKey.OVERLAY ||
+                            it.key == com.example.model.PermissionKey.USAGE_ACCESS ||
+                            it.key == com.example.model.PermissionKey.NOTIFICATIONS
+                        )
+                }
+                if (coreMissing && !wizardDismissedThisSession) {
+                    com.example.ui.components.AutoPermissionWizardDialog(
+                        languageMode = settings.languageMode,
+                        permissions = permissions,
+                        onOpenPermission = { key -> viewModel.openPermission(context, key) },
+                        onRefreshPermissions = { viewModel.refreshPermissions(context) },
+                        onOpenGuide = { navigateToScreen(AppRoutes.GUIDE) },
+                        onDismiss = {
+                            wizardDismissedThisSession = true
+                            viewModel.markOnboardingDone()
+                        }
+                    )
+                }
             }
         }
     }
@@ -354,13 +379,7 @@ private fun UltraFpsNavHost(
         composable(AppRoutes.SPLASH) {
             SplashScreen(
                 onFinish = {
-                    val missingRequired = permissions.any { it.isRequired && !it.isGranted }
-                    val dest = if (!settings.onboardingCompleted && missingRequired) {
-                        AppRoutes.PERMISSIONS
-                    } else {
-                        AppRoutes.DASHBOARD
-                    }
-                    navController.navigate(dest) {
+                    navController.navigate(AppRoutes.DASHBOARD) {
                         popUpTo(AppRoutes.SPLASH) { inclusive = true }
                     }
                 }

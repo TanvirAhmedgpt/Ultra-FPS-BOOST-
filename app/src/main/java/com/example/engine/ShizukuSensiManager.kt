@@ -30,9 +30,9 @@ import kotlin.math.roundToInt
  * Pure sensitivity/DPI math helpers separated for unit testing and UI previewing.
  */
 object SensiMath {
-    const val MIN_SAFE_DENSITY_DPI = 200
+    const val MIN_SAFE_DENSITY_DPI = 220
     const val MAX_SAFE_DENSITY_DPI = 640
-    const val MAX_BOOST_PERCENT = 30
+    const val MAX_BOOST_PERCENT = 20
 
     fun computeSafeGamingDensity(baseDensityDpi: Int, boostPct: Int): Int {
         val safeBase = baseDensityDpi.coerceIn(MIN_SAFE_DENSITY_DPI, MAX_SAFE_DENSITY_DPI)
@@ -283,16 +283,29 @@ class ShizukuSensiManager(private val context: Context) {
                         .apply()
                 }
 
-                val boostPct = (customBoostPct ?: preset.defaultBoostPct).coerceIn(1, SensiMath.MAX_BOOST_PERCENT)
-                val baseForCalc = overrideDpi ?: physicalDpi
+                val boostPct = (customBoostPct ?: preset.defaultBoostPct).coerceIn(0, SensiMath.MAX_BOOST_PERCENT)
+                if (boostPct == 0) {
+                    return@withLock restoreOriginalSystemSensi()
+                }
+                val isFirstApplication = !backupPrefs.getBoolean(KEY_BACKUP_ACTIVE, false)
+                val baseForCalc = if (isFirstApplication) (overrideDpi ?: physicalDpi) else _state.value.baseDensityDpi
                 val targetDensity = SensiMath.computeSafeGamingDensity(baseForCalc, boostPct)
 
-                service.runCommand("wm density $targetDensity")
+                // Idempotent guard: NEVER re-issue `wm density` if already applied at exact targetDensity
+                // (prevents SurfaceFlinger resize stutter / freeze mid-match!)
+                if (overrideDpi == targetDensity && _state.value.isAppliedToSystem && _state.value.activePreset == preset) {
+                    _state.update { it.copy(isApplying = false) }
+                    return@withLock true
+                }
+
+                if (overrideDpi != targetDensity) {
+                    service.runCommand("wm density $targetDensity")
+                }
                 service.runCommand("settings put system pointer_speed ${preset.pointerSpeed.coerceIn(-7, 7)}")
                 service.runCommand("settings put secure long_press_timeout ${preset.touchDelayMs.coerceIn(150, 600)}")
 
                 val sanitizedPkg = SensiMath.sanitizePackageName(targetGamePackage)
-                if (sanitizedPkg != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                if (isFirstApplication && sanitizedPkg != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     service.runCommand("cmd game mode performance $sanitizedPkg")
                 }
 
@@ -310,8 +323,8 @@ class ShizukuSensiManager(private val context: Context) {
                         activeDensityDpi = targetDensity,
                         currentSmallestWidthDp = newSw,
                         isApplying = false,
-                        lastActionMessageEn = "${preset.labelEn} Active • DPI $targetDensity (${newSw}dp)",
-                        lastActionMessageBn = "${preset.labelBn} চালু • DPI $targetDensity (${newSw}dp)"
+                        lastActionMessageEn = "${preset.labelEn} (+$boostPct%) • DPI $targetDensity (${newSw}dp)",
+                        lastActionMessageBn = "${preset.labelBn} (+$boostPct%) • DPI $targetDensity (${newSw}dp)"
                     )
                 }
                 true

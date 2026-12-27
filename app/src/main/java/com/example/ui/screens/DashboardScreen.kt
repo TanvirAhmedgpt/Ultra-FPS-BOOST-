@@ -288,6 +288,59 @@ fun DashboardScreen(
             )
         }
 
+        // Front-and-center Visual Quick Start Guide (No searching needed!)
+        item {
+            HudPanel(
+                borderColor = PlasmaPurple.copy(alpha = 0.75f),
+                accentGlow = PlasmaPurple,
+                onClick = { onNavigate(AppRoutes.GUIDE) },
+                modifier = Modifier.testTag("dashboard_featured_guide_card")
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    AsyncImage(
+                        model = R.drawable.img_guide_gamespace_auto_1798306407633,
+                        contentDescription = "Visual User Guide",
+                        placeholder = previewPainter,
+                        error = previewPainter,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(72.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .border(1.dp, ElectricCyan.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        StatusPill(
+                            text = localizedText(languageMode, "ILLUSTRATED GUIDE • 1 MIN", "ছবি ও অ্যানিমেশন গাইড"),
+                            color = ElectricCyan
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = localizedText(
+                                languageMode,
+                                "How to Auto Game Bar & Anti-Shake Sensi",
+                                "সিজুকা ছাড়াই অটো বার ও হেডশট সেন্সি গাইড"
+                            ),
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = localizedText(
+                                languageMode,
+                                "1. Auto Permissions • 2. Bubble DPI +/- • 3. Optional Shizuku",
+                                "১) অটো পারমিশন • ২) বাবল DPI +/- • ৩) ঐচ্ছিক সিজুকা"
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                    }
+                }
+            }
+        }
+
         // 120/140Hz Refresh Rate & Throttling Diagnosis
         item {
             RefreshRateDiagnosticCard(

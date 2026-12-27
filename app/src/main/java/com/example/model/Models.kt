@@ -191,9 +191,9 @@ enum class SensiPreset(
     val touchDelayMs: Int
 ) {
     OFF("OFF", "বন্ধ", "OFF", 0, 0, 400),
-    BALANCED("Balanced", "ব্যালেন্সড", "BAL", 10, 4, 300),
-    FAST_DRAG("Fast Drag", "ফাস্ট ড্র্যাগ", "FST", 18, 6, 250),
-    ULTRA_SENSI("Ultra Sensi", "আল্ট্রা সেন্সি", "ULT", 24, 7, 200);
+    BALANCED("Smooth Head", "স্মুথ হেড", "SMH", 4, 1, 280),
+    FAST_DRAG("Drag Control", "ড্র্যাগ কন্ট্রোল", "DRG", 8, 2, 230),
+    ULTRA_SENSI("Pro Lift", "প্রো লিফট", "PRO", 13, 3, 180);
 
     fun next(): SensiPreset = when (this) {
         OFF -> BALANCED

@@ -61,12 +61,14 @@ class FloatingAssistantService : Service() {
 
     private var panelRefs: HudPanelRefs? = null
     private var bubbleRefs: HudBubbleRefs? = null
+    private var bubbleQuickBarRefs: HudBubbleQuickBarRefs? = null
     private var edgeBarRefs: HudEdgeBarRefs? = null
     private var welcomeBannerView: android.view.View? = null
     private var welcomeBannerHideJob: Job? = null
     private var crosshairView: FloatingCrosshairView? = null
     private var panelParams: WindowManager.LayoutParams? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
+    private var bubbleQuickBarParams: WindowManager.LayoutParams? = null
     private var edgeBarParams: WindowManager.LayoutParams? = null
 
     private var monitorJob: Job? = null
@@ -90,9 +92,9 @@ class FloatingAssistantService : Service() {
     private var crosshairScale: Int = 100
     private var crosshairAlpha: Int = 90
     private var crosshairOffsetYDp: Int = 0
-    private var sensiPreset: com.example.model.SensiPreset = com.example.model.SensiPreset.FAST_DRAG
+    private var sensiPreset: com.example.model.SensiPreset = com.example.model.SensiPreset.BALANCED
     private var autoApplySensiOnGame: Boolean = true
-    private var customSensiBoostPct: Int = 18
+    private var customSensiBoostPct: Int = 4
     private var lastCrosshairLayoutKey: String = ""
     private var watcherPollMs: Long = 1200L
     private var positionsLoaded: Boolean = false
@@ -102,6 +104,8 @@ class FloatingAssistantService : Service() {
     private var noGamePollCount: Int = 0
     private var autoActivatedByWatcher: Boolean = false
     private var edgeBarAutoShown: Boolean = false
+    private var lastBannerShownPkg: String? = null
+    private var lastBannerShownAtMs: Long = 0L
 
     companion object {
         const val CHANNEL_ID = "ultra_fps_assistant_channel"
@@ -442,6 +446,7 @@ class FloatingAssistantService : Service() {
     private fun showExpandedPanel() {
         if (!PermissionHelper.canDrawOverlays(this)) return
 
+        removeBubbleQuickBar()
         removeBubbleView()
         removeEdgeBarView()
         edgeBarAutoShown = false
@@ -521,15 +526,19 @@ class FloatingAssistantService : Service() {
                             targetGamePackage = _detectedActiveGame.value
                         )
                         val msg = if (applied) {
-                            "Sensi: ${nextPreset.labelEn} (DPI applied)"
+                            "Sensi: ${nextPreset.labelEn} (+${nextPreset.defaultBoostPct}%)"
                         } else {
-                            "Sensi: ${nextPreset.labelEn} saved • Start Shizuku for DPI"
+                            "Sensi: ${nextPreset.labelEn} saved • Tap DPI +/- anytime"
                         }
                         Toast.makeText(this@FloatingAssistantService, msg, Toast.LENGTH_SHORT).show()
                     }
                     refreshPanelUI()
+                    refreshBubbleUI()
                 }
             },
+            onDpiMinus = { adjustDpiFromHud(-2) },
+            onDpiPlus = { adjustDpiFromHud(2) },
+            onDpiReset = { resetDpiFromHud() },
             onOpenApp = {
                 val intent = Intent(this, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -676,6 +685,7 @@ class FloatingAssistantService : Service() {
                     params.x = (initX + dx).toInt().coerceIn(0, (screenWidth() - bubbleSize).coerceAtLeast(0))
                     params.y = (initY + dy).toInt().coerceIn(dp(24), (screenHeight() - bubbleSize - dp(24)).coerceAtLeast(dp(24)))
                     runCatching { windowManager?.updateViewLayout(refs.root, params) }
+                    if (moved) removeBubbleQuickBar()
                     true
                 }
                 MotionEvent.ACTION_UP -> {
@@ -687,8 +697,8 @@ class FloatingAssistantService : Service() {
                             (application as UltraFpsApp).container.preferences.saveBubblePosition(params.x, params.y)
                         }
                     } else {
-                        // Tap opens expanded Gaming HUD
-                        showExpandedPanel()
+                        // Tap toggles Quick DPI +/- Pill right beside the bubble!
+                        toggleBubbleQuickBar()
                     }
                     true
                 }
@@ -722,6 +732,7 @@ class FloatingAssistantService : Service() {
      */
     private fun hideAllOverlayViewsKeepServiceAlive(showHintToast: Boolean) {
         removePanelView()
+        removeBubbleQuickBar()
         removeBubbleView()
         removeEdgeBarView()
         edgeBarAutoShown = false
@@ -803,14 +814,18 @@ class FloatingAssistantService : Service() {
         FloatingHudViews.styleQuickToggle(
             button = refs.sensiQuickButton,
             context = this,
-            label = "SEN ${sensiPreset.shortCode}",
+            label = if (sensiActive) sensiPreset.shortCode else "SEN",
             isActive = sensiActive,
             activeHex = FloatingHudViews.COLOR_PURPLE
         )
-        if (!sensiActive) {
-            refs.sensiQuickButton.text = "SEN OFF"
+        refs.sensiQuickButton.text = if (!sensiActive) "SEN OFF" else sensiPreset.shortCode
+        val app = application as UltraFpsApp
+        val sState = app.container.sensiManager.state.value
+        val activeDpi = com.example.engine.SensiMath.computeSafeGamingDensity(sState.baseDensityDpi, customSensiBoostPct)
+        refs.dpiReadoutText.text = if (sensiPreset == com.example.model.SensiPreset.OFF || customSensiBoostPct == 0) {
+            "OFF (${sState.baseDensityDpi})"
         } else {
-            refs.sensiQuickButton.text = "SEN ${sensiPreset.shortCode}"
+            "+${customSensiBoostPct}% • $activeDpi"
         }
 
         val borderHex = when {
@@ -823,28 +838,161 @@ class FloatingAssistantService : Service() {
             boostActive -> FloatingHudViews.COLOR_EMERALD
             else -> FloatingHudViews.COLOR_CYAN
         }
-        refs.background.setStroke(dp(1), Color.parseColor(borderHex))
+        refs.background.setStroke(dp(2), Color.parseColor(borderHex))
         (refs.statusDot.background as? GradientDrawable)?.setColor(
             Color.parseColor(if (boostActive) FloatingHudViews.COLOR_EMERALD else FloatingHudViews.COLOR_TEXT_SECONDARY)
         )
     }
 
     private fun refreshBubbleUI() {
-        val refs = bubbleRefs ?: return
-        val snap = telemetryMonitor?.captureTelemetry() ?: return
-        val boostActive = boostController?.state?.value?.isBoostActive == true
-        refs.labelText.text = if (snap.appUiFps > 0f) "${snap.appUiFps.toInt()}" else "HUD"
-        refs.subText.text = "${snap.displayRefreshRateHz.toInt()}Hz"
-        val ringColor = when {
-            snap.batteryTempCelsius >= 42f || snap.thermalLevel == ThermalLevel.CRITICAL -> FloatingHudViews.COLOR_CRIMSON
-            snap.isPowerSaveMode || snap.thermalLevel == ThermalLevel.MODERATE -> FloatingHudViews.COLOR_AMBER
-            boostActive -> FloatingHudViews.COLOR_EMERALD
-            else -> FloatingHudViews.COLOR_CYAN
+        val app = application as UltraFpsApp
+        val sState = app.container.sensiManager.state.value
+        val refs = bubbleRefs
+        if (refs != null) {
+            val snap = telemetryMonitor?.captureTelemetry()
+            val boostActive = boostController?.state?.value?.isBoostActive == true
+            refs.labelText.text = if (snap != null && snap.appUiFps > 0f) "${snap.appUiFps.toInt()}" else "HUD"
+            refs.subText.text = if (customSensiBoostPct > 0 && sensiPreset != com.example.model.SensiPreset.OFF) {
+                "+${customSensiBoostPct}%"
+            } else {
+                "${snap?.displayRefreshRateHz?.toInt() ?: 60}Hz"
+            }
+            val ringColor = when {
+                (snap?.batteryTempCelsius ?: 0f) >= 42f || snap?.thermalLevel == ThermalLevel.CRITICAL -> FloatingHudViews.COLOR_CRIMSON
+                snap?.isPowerSaveMode == true || snap?.thermalLevel == ThermalLevel.MODERATE -> FloatingHudViews.COLOR_AMBER
+                boostActive -> FloatingHudViews.COLOR_EMERALD
+                else -> FloatingHudViews.COLOR_CYAN
+            }
+            refs.background.setStroke(dp(2), Color.parseColor(ringColor))
+            (refs.statusDot.background as? GradientDrawable)?.setColor(
+                Color.parseColor(if (boostActive) FloatingHudViews.COLOR_EMERALD else FloatingHudViews.COLOR_TEXT_SECONDARY)
+            )
         }
-        refs.background.setStroke(dp(2), Color.parseColor(ringColor))
-        (refs.statusDot.background as? GradientDrawable)?.setColor(
-            Color.parseColor(if (boostActive) FloatingHudViews.COLOR_EMERALD else FloatingHudViews.COLOR_TEXT_SECONDARY)
+        bubbleQuickBarRefs?.let { bar ->
+            val targetDpi = com.example.engine.SensiMath.computeSafeGamingDensity(sState.baseDensityDpi, customSensiBoostPct)
+            bar.valueText.text = if (customSensiBoostPct == 0 || sensiPreset == com.example.model.SensiPreset.OFF) {
+                "OFF"
+            } else {
+                "+${customSensiBoostPct}% ($targetDpi)"
+            }
+        }
+    }
+
+    private fun adjustDpiFromHud(deltaPct: Int) {
+        val nextPct = (customSensiBoostPct + deltaPct).coerceIn(0, com.example.engine.SensiMath.MAX_BOOST_PERCENT)
+        customSensiBoostPct = nextPct
+        val nextPreset = when {
+            nextPct == 0 -> com.example.model.SensiPreset.OFF
+            nextPct <= 5 -> com.example.model.SensiPreset.BALANCED
+            nextPct <= 10 -> com.example.model.SensiPreset.FAST_DRAG
+            else -> com.example.model.SensiPreset.ULTRA_SENSI
+        }
+        sensiPreset = nextPreset
+        val app = application as UltraFpsApp
+        scope.launch {
+            app.container.preferences.setSensiPreset(nextPreset)
+            app.container.preferences.setCustomSensiBoostPct(nextPct)
+            if (nextPct == 0) {
+                app.container.sensiManager.restoreOriginalSystemSensi()
+                Toast.makeText(this@FloatingAssistantService, "DPI Reset (0%)", Toast.LENGTH_SHORT).show()
+            } else {
+                val applied = app.container.sensiManager.applySensiPreset(
+                    preset = nextPreset,
+                    customBoostPct = nextPct,
+                    targetGamePackage = _detectedActiveGame.value
+                )
+                val targetDpi = com.example.engine.SensiMath.computeSafeGamingDensity(
+                    app.container.sensiManager.state.value.baseDensityDpi,
+                    nextPct
+                )
+                val msg = if (applied) {
+                    "DPI +${nextPct}% ($targetDpi)"
+                } else {
+                    "Saved +${nextPct}% • Connect Shizuku in Guide for system DPI"
+                }
+                Toast.makeText(this@FloatingAssistantService, msg, Toast.LENGTH_SHORT).show()
+            }
+            refreshPanelUI()
+            refreshBubbleUI()
+        }
+    }
+
+    private fun resetDpiFromHud() {
+        customSensiBoostPct = 0
+        sensiPreset = com.example.model.SensiPreset.OFF
+        val app = application as UltraFpsApp
+        scope.launch {
+            app.container.preferences.setSensiPreset(com.example.model.SensiPreset.OFF)
+            app.container.preferences.setCustomSensiBoostPct(0)
+            app.container.sensiManager.restoreOriginalSystemSensi(forceResetDensity = true)
+            Toast.makeText(this@FloatingAssistantService, "Original DPI & Speed Restored", Toast.LENGTH_SHORT).show()
+            refreshPanelUI()
+            refreshBubbleUI()
+        }
+    }
+
+    private fun toggleBubbleQuickBar() {
+        if (bubbleQuickBarRefs != null) {
+            removeBubbleQuickBar()
+            return
+        }
+        if (!PermissionHelper.canDrawOverlays(this)) {
+            showExpandedPanel()
+            return
+        }
+        val refs = FloatingHudViews.buildBubbleQuickBar(
+            context = this,
+            onDpiMinus = { adjustDpiFromHud(-2) },
+            onDpiPlus = { adjustDpiFromHud(2) },
+            onResetDpi = { resetDpiFromHud() },
+            onOpenFullHud = { showExpandedPanel() }
         )
+        val bParams = bubbleParams
+        val barWidth = dp(248)
+        val barHeight = dp(44)
+        val bx = bParams?.x ?: defaultBubbleX()
+        val by = bParams?.y ?: defaultBubbleY()
+        val targetX = if (bx > screenWidth() / 2) {
+            (bx - barWidth - dp(8)).coerceAtLeast(dp(8))
+        } else {
+            (bx + dp(64)).coerceAtMost((screenWidth() - barWidth - dp(8)).coerceAtLeast(dp(8)))
+        }
+        val targetY = (by + dp(7)).coerceIn(dp(24), (screenHeight() - barHeight - dp(24)).coerceAtLeast(dp(24)))
+
+        val params = WindowManager.LayoutParams(
+            barWidth,
+            barHeight,
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = targetX
+            y = targetY
+        }
+
+        refs.root.alpha = 0f
+        refs.root.scaleX = 0.85f
+        refs.root.scaleY = 0.85f
+        bubbleQuickBarRefs = refs
+        bubbleQuickBarParams = params
+        runCatching {
+            windowManager?.addView(refs.root, params)
+            refs.root.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(180L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        }
+        refreshBubbleUI()
+    }
+
+    private fun removeBubbleQuickBar() {
+        bubbleQuickBarRefs?.root?.let { runCatching { windowManager?.removeView(it) } }
+        bubbleQuickBarRefs = null
+        bubbleQuickBarParams = null
     }
 
     private fun startTelemetryLoop() {
@@ -854,17 +1002,19 @@ class FloatingAssistantService : Service() {
                 if (panelRefs != null) refreshPanelUI()
                 if (bubbleRefs != null) refreshBubbleUI()
 
-                // Foreground Game Space Watcher: UsageStats fallback alongside instant AccessibilityService
-                val activePkg = GameDetector.detectForegroundGamePackage(
-                    this@FloatingAssistantService,
-                    trackedPackages
-                )
-                if (activePkg != null) {
-                    onGameEntered(activePkg)
-                } else {
-                    noGamePollCount++
-                    if (lastAutoDetectedGamePkg != null && noGamePollCount >= 2) {
-                        onGameExited()
+                // Foreground Game Space Watcher: safe state machine that NEVER drops during >60s matches
+                when (val fg = GameDetector.detectForegroundStatus(this@FloatingAssistantService, trackedPackages)) {
+                    is GameDetector.ForegroundResult.ActiveGame -> {
+                        onGameEntered(fg.packageName)
+                    }
+                    is GameDetector.ForegroundResult.OtherApp -> {
+                        noGamePollCount++
+                        if (lastAutoDetectedGamePkg != null && noGamePollCount >= 5) {
+                            onGameExited()
+                        }
+                    }
+                    GameDetector.ForegroundResult.Indeterminate -> {
+                        // Do NOT assume the player exited while inside a continuous match!
                     }
                 }
 
@@ -894,17 +1044,31 @@ class FloatingAssistantService : Service() {
                 autoActivatedByWatcher = true
             }
             if (autoApplySensiOnGame && sensiPreset != com.example.model.SensiPreset.OFF) {
-                scope.launch {
-                    app.container.sensiManager.applySensiPreset(
-                        preset = sensiPreset,
-                        customBoostPct = customSensiBoostPct,
-                        targetGamePackage = activePkg
-                    )
+                val sensiState = app.container.sensiManager.state.value
+                val expectedDpi = com.example.engine.SensiMath.computeSafeGamingDensity(
+                    sensiState.baseDensityDpi,
+                    customSensiBoostPct
+                )
+                // Only apply once per session or if not yet active (prevents mid-game freeze!)
+                if (!sensiState.isAppliedToSystem || sensiState.activeDensityDpi != expectedDpi) {
+                    scope.launch {
+                        app.container.sensiManager.applySensiPreset(
+                            preset = sensiPreset,
+                            customBoostPct = customSensiBoostPct,
+                            targetGamePackage = activePkg
+                        )
+                    }
                 }
             }
             val gameName = GameDetector.getGameDisplayName(activePkg)
+            val now = System.currentTimeMillis()
+            val shouldShowBanner = lastBannerShownPkg != activePkg || (now - lastBannerShownAtMs) > 120_000L
             if (PermissionHelper.canDrawOverlays(this@FloatingAssistantService)) {
-                showGameSpaceWelcomeBanner(gameName)
+                if (shouldShowBanner) {
+                    lastBannerShownPkg = activePkg
+                    lastBannerShownAtMs = now
+                    showGameSpaceWelcomeBanner(gameName)
+                }
                 if (panelRefs == null && bubbleRefs == null) {
                     if (showEdgeHandle) {
                         showGameSpaceEdgeBar()
@@ -913,12 +1077,6 @@ class FloatingAssistantService : Service() {
                         showBubble()
                     }
                 }
-            } else {
-                Toast.makeText(
-                    this@FloatingAssistantService,
-                    "Game Space Boost ON • $gameName",
-                    Toast.LENGTH_SHORT
-                ).show()
             }
             updateNotification()
         }
@@ -933,6 +1091,7 @@ class FloatingAssistantService : Service() {
 
         if (lastAutoDetectedGamePkg != null) {
             lastAutoDetectedGamePkg = null
+            lastBannerShownPkg = null
             removeWelcomeBanner()
             if (edgeBarAutoShown) {
                 removeEdgeBarView()
@@ -1009,8 +1168,8 @@ class FloatingAssistantService : Service() {
         if (edgeBarRefs != null) return
 
         val refs = FloatingHudViews.buildGameSpaceEdgeBar(this)
-        val barWidth = dp(18)
-        val barHeight = dp(76)
+        val barWidth = dp(26)
+        val barHeight = dp(90)
         val startY = if (savedBubbleY >= 0) {
             savedBubbleY.coerceIn(dp(40), (screenHeight() - barHeight - dp(40)).coerceAtLeast(dp(40)))
         } else {
@@ -1249,6 +1408,7 @@ class FloatingAssistantService : Service() {
         telemetryMonitor?.stopFrameMonitoring(FRAME_CONSUMER_ID)
         removeWelcomeBanner()
         removePanelView()
+        removeBubbleQuickBar()
         removeBubbleView()
         removeEdgeBarView()
         removeCrosshairView()

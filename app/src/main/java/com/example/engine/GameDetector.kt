@@ -159,16 +159,39 @@ object GameDetector {
         return knownMap[packageName]?.fallbackName ?: packageName
     }
 
-    fun detectForegroundGamePackage(
+    sealed interface ForegroundResult {
+        data class ActiveGame(val packageName: String) : ForegroundResult
+        data class OtherApp(val packageName: String) : ForegroundResult
+        data object Indeterminate : ForegroundResult
+    }
+
+    private val transientForegroundPackages = setOf(
+        "com.android.systemui",
+        "android",
+        "com.google.android.gms",
+        "com.google.android.gsf",
+        "com.android.vending",
+        "com.google.android.play.games",
+        "com.google.android.permissioncontroller",
+        "com.android.permissioncontroller",
+        "com.android.packageinstaller",
+        "com.google.android.packageinstaller",
+        "com.google.android.inputmethod.latin",
+        "com.samsung.android.honeyboard",
+        "com.swiftkey.languageprovider",
+        "com.touchtype.swiftkey"
+    )
+
+    fun detectForegroundStatus(
         context: Context,
         trackedGamePackages: Set<String>
-    ): String? {
-        if (!PermissionHelper.hasUsageStatsAccess(context)) return null
+    ): ForegroundResult {
+        if (!PermissionHelper.hasUsageStatsAccess(context)) return ForegroundResult.Indeterminate
         return try {
             val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
             val now = System.currentTimeMillis()
-            // Prefer precise UsageEvents stream (more responsive on Android 10+)
-            val events = usm.queryEvents(now - 60_000L, now)
+            // Look back 15 minutes so long uninterrupted matches don't vanish after 60s
+            val events = usm.queryEvents(now - 900_000L, now)
             val event = android.app.usage.UsageEvents.Event()
             var lastForegroundPkg: String? = null
             var lastEventTime = 0L
@@ -180,25 +203,46 @@ object GameDetector {
                     @Suppress("DEPRECATION")
                     event.eventType == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND
                 }
-                if (isResume && event.timeStamp >= lastEventTime) {
+                val pkg = event.packageName
+                if (isResume &&
+                    pkg != null &&
+                    pkg != context.packageName &&
+                    !transientForegroundPackages.contains(pkg) &&
+                    !pkg.contains("inputmethod", ignoreCase = true) &&
+                    event.timeStamp >= lastEventTime
+                ) {
                     lastEventTime = event.timeStamp
-                    lastForegroundPkg = event.packageName
+                    lastForegroundPkg = pkg
                 }
             }
             val topPkg = lastForegroundPkg ?: run {
-                val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 20_000L, now)
-                    ?.filter { it.lastTimeUsed > 0L }
+                val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 60_000L, now)
+                    ?.filter {
+                        it.lastTimeUsed > 0L &&
+                            it.packageName != context.packageName &&
+                            !transientForegroundPackages.contains(it.packageName)
+                    }
                     ?.maxByOrNull { it.lastTimeUsed }
                 stats?.packageName
-            } ?: return null
+            } ?: return ForegroundResult.Indeterminate
 
             if (trackedGamePackages.contains(topPkg) || knownMap.containsKey(topPkg)) {
-                topPkg
+                ForegroundResult.ActiveGame(topPkg)
             } else {
-                null
+                ForegroundResult.OtherApp(topPkg)
             }
         } catch (_: Exception) {
-            null
+            ForegroundResult.Indeterminate
+        }
+    }
+
+    fun detectForegroundGamePackage(
+        context: Context,
+        trackedGamePackages: Set<String>
+    ): String? {
+        return when (val res = detectForegroundStatus(context, trackedGamePackages)) {
+            is ForegroundResult.ActiveGame -> res.packageName
+            else -> null
         }
     }
 }

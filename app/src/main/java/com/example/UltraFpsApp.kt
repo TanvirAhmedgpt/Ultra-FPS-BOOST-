@@ -24,5 +24,6 @@ class UltraFpsApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         container.sensiManager.startObserving()
+        com.example.service.UpdateCheckWorker.schedulePeriodic(this)
     }
 }

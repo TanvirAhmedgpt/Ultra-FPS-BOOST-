@@ -42,11 +42,12 @@ data class UserSettings(
     val panelX: Int = -1,
     val panelY: Int = -1,
     val onboardingCompleted: Boolean = false,
-    val sensiPreset: SensiPreset = SensiPreset.FAST_DRAG,
+    val sensiPreset: SensiPreset = SensiPreset.BALANCED,
     val autoApplySensiOnGame: Boolean = true,
-    val customSensiBoostPct: Int = 18,
+    val customSensiBoostPct: Int = 4,
     val updateManifestUrl: String = ReleaseConfig.DEFAULT_MANIFEST_URL,
-    val lastUpdateCheckMs: Long = 0L
+    val lastUpdateCheckMs: Long = 0L,
+    val lastNotifiedUpdateVersion: Int = 0
 )
 
 class AppPreferencesRepository(private val context: Context) {
@@ -79,6 +80,7 @@ class AppPreferencesRepository(private val context: Context) {
         val CUSTOM_SENSI_BOOST_PCT = intPreferencesKey("custom_sensi_boost_pct")
         val UPDATE_MANIFEST_URL = stringPreferencesKey("update_manifest_url")
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
+        val LAST_NOTIFIED_UPDATE_VER = intPreferencesKey("last_notified_update_ver")
     }
 
     val settingsFlow: Flow<UserSettings> = context.ultraFpsDataStore.data.map { prefs ->
@@ -89,8 +91,8 @@ class AppPreferencesRepository(private val context: Context) {
         val colorName = prefs[Keys.CROSSHAIR_COLOR] ?: CrosshairColor.CYAN.name
         val color = runCatching { CrosshairColor.valueOf(colorName) }.getOrDefault(CrosshairColor.CYAN)
         val savedUrl = prefs[Keys.UPDATE_MANIFEST_URL].orEmpty().ifBlank { ReleaseConfig.DEFAULT_MANIFEST_URL }
-        val sensiName = prefs[Keys.SENSI_PRESET] ?: SensiPreset.FAST_DRAG.name
-        val sensiPreset = runCatching { SensiPreset.valueOf(sensiName) }.getOrDefault(SensiPreset.FAST_DRAG)
+        val sensiName = prefs[Keys.SENSI_PRESET] ?: SensiPreset.BALANCED.name
+        val sensiPreset = runCatching { SensiPreset.valueOf(sensiName) }.getOrDefault(SensiPreset.BALANCED)
         UserSettings(
             languageMode = lang,
             uiSoundsEnabled = prefs[Keys.UI_SOUNDS] ?: true,
@@ -116,9 +118,10 @@ class AppPreferencesRepository(private val context: Context) {
             onboardingCompleted = prefs[Keys.ONBOARDING_DONE] ?: false,
             sensiPreset = sensiPreset,
             autoApplySensiOnGame = prefs[Keys.AUTO_APPLY_SENSI] ?: true,
-            customSensiBoostPct = (prefs[Keys.CUSTOM_SENSI_BOOST_PCT] ?: sensiPreset.defaultBoostPct).coerceIn(0, 30),
+            customSensiBoostPct = (prefs[Keys.CUSTOM_SENSI_BOOST_PCT] ?: sensiPreset.defaultBoostPct).coerceIn(0, 20),
             updateManifestUrl = savedUrl,
-            lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L
+            lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L,
+            lastNotifiedUpdateVersion = prefs[Keys.LAST_NOTIFIED_UPDATE_VER] ?: 0
         )
     }
 
@@ -237,6 +240,10 @@ class AppPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setCustomSensiBoostPct(boostPct: Int) {
-        context.ultraFpsDataStore.edit { it[Keys.CUSTOM_SENSI_BOOST_PCT] = boostPct.coerceIn(0, 30) }
+        context.ultraFpsDataStore.edit { it[Keys.CUSTOM_SENSI_BOOST_PCT] = boostPct.coerceIn(0, 20) }
+    }
+
+    suspend fun setLastNotifiedUpdateVersion(versionCode: Int) {
+        context.ultraFpsDataStore.edit { it[Keys.LAST_NOTIFIED_UPDATE_VER] = versionCode }
     }
 }

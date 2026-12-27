@@ -1,17 +1,9 @@
 package com.example.ui
 
 import android.app.Application
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
-import android.os.Build
-import androidx.core.app.NotificationCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.MainActivity
-import com.example.R
 import com.example.UltraFpsApp
 import com.example.data.local.BoostSessionEntity
 import com.example.data.local.DetectedGameEntity
@@ -666,7 +658,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 // Force-lock old app version whenever a newer release exists
                 _lockedUpdateManifest.value = result.manifest
                 if (showDialogOnNew) _showUpdateDialog.value = true
-                postUpdateAvailableNotification(result.manifest)
+                com.example.engine.UpdateNotificationHelper.postUpdateAvailableNotification(app, result.manifest)
+                prefs.setLastNotifiedUpdateVersion(result.manifest.versionCode)
             }
             is UpdateCheckState.UpToDate -> {
                 _lockedUpdateManifest.value = null
@@ -674,41 +667,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             else -> {
                 // Keep existing mandatory lock intact if an update was already confirmed
             }
-        }
-    }
-
-    private fun postUpdateAvailableNotification(manifest: UpdateManifest) {
-        if (!PermissionHelper.hasNotificationPermission(app)) return
-        runCatching {
-            val channelId = "ultra_fps_updates_channel"
-            val nm = app.getSystemService(NotificationManager::class.java) ?: return
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val channel = NotificationChannel(
-                    channelId,
-                    "App Updates",
-                    NotificationManager.IMPORTANCE_HIGH
-                ).apply {
-                    description = "Alerts when a mandatory ULTRA FPS update is released"
-                }
-                nm.createNotificationChannel(channel)
-            }
-            val openIntent = PendingIntent.getActivity(
-                app,
-                4200,
-                Intent(app, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                },
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-            )
-            val notification = NotificationCompat.Builder(app, channelId)
-                .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle("ULTRA FPS v${manifest.versionName} Update Required")
-                .setContentText("নতুন ভার্সন এসেছে! পুরোনো অ্যাপ আপডেট করতে ট্যাপ করুন।")
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setAutoCancel(true)
-                .setContentIntent(openIntent)
-                .build()
-            nm.notify(4201, notification)
         }
     }
 

@@ -31,6 +31,14 @@ class GameSpaceAccessibilityService : AccessibilityService() {
     private val ignoredTransientPackages = setOf(
         "com.android.systemui",
         "android",
+        "com.google.android.gms",
+        "com.google.android.gsf",
+        "com.android.vending",
+        "com.google.android.play.games",
+        "com.miui.securitycenter",
+        "com.samsung.android.game.gametools",
+        "com.coloros.gamespace",
+        "com.oplus.games",
         "com.google.android.inputmethod.latin",
         "com.samsung.android.honeyboard",
         "com.swiftkey.languageprovider",
@@ -55,15 +63,8 @@ class GameSpaceAccessibilityService : AccessibilityService() {
         if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString()?.takeIf { it.isNotBlank() } ?: return
 
-        val app = application as? UltraFpsApp ?: return
-        val autoStart = runCatching {
-            // Avoid blocking IPC; rely on FloatingAssistantService's settings or always notify if game
-            true
-        }.getOrDefault(true)
-        if (!autoStart) return
-
-        // Ignore transient notifications/keyboards/own overlay
-        if (pkg == packageName || ignoredTransientPackages.contains(pkg)) return
+        // Ignore transient notifications/keyboards/Play Games popups/own overlay
+        if (pkg == packageName || ignoredTransientPackages.contains(pkg) || isLikelySubDialogPackage(pkg)) return
 
         if (isTrackedGame(pkg)) {
             pendingExitJob?.cancel()
@@ -72,11 +73,11 @@ class GameSpaceAccessibilityService : AccessibilityService() {
                 lastReportedGamePkg = pkg
                 FloatingAssistantService.onInstantGameWindowDetected(this, pkg)
             }
-        } else if (lastReportedGamePkg != null && !isLikelySubDialogPackage(pkg)) {
-            // Wait ~1.8s before triggering game exit so brief permission popups don't reset DPI
+        } else if (lastReportedGamePkg != null) {
+            // Wait ~4.5s before triggering game exit so brief overlays/calls don't reset DPI mid-match
             if (pendingExitJob?.isActive != true) {
                 pendingExitJob = scope.launch {
-                    delay(1_800L)
+                    delay(4_500L)
                     lastReportedGamePkg = null
                     FloatingAssistantService.onInstantGameWindowExited(this@GameSpaceAccessibilityService)
                 }
@@ -109,7 +110,8 @@ class GameSpaceAccessibilityService : AccessibilityService() {
     private fun isLikelySubDialogPackage(pkg: String): Boolean {
         return pkg.contains("permissioncontroller", ignoreCase = true) ||
             pkg.contains("packageinstaller", ignoreCase = true) ||
-            pkg.contains("inputmethod", ignoreCase = true)
+            pkg.contains("inputmethod", ignoreCase = true) ||
+            pkg.contains("incallui", ignoreCase = true)
     }
 
     override fun onInterrupt() {

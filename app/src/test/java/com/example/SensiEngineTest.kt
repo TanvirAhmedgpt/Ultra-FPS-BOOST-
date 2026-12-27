@@ -12,14 +12,14 @@ class SensiEngineTest {
     @Test
     fun computeSafeGamingDensity_clampsAndScalesSafely() {
         assertEquals(420, SensiMath.computeSafeGamingDensity(420, 0))
-        assertEquals(378, SensiMath.computeSafeGamingDensity(420, 10))
-        assertEquals(344, SensiMath.computeSafeGamingDensity(420, 18))
-        assertEquals(319, SensiMath.computeSafeGamingDensity(420, 24))
+        assertEquals(403, SensiMath.computeSafeGamingDensity(420, 4))
+        assertEquals(386, SensiMath.computeSafeGamingDensity(420, 8))
+        assertEquals(365, SensiMath.computeSafeGamingDensity(420, 13))
 
         // Clamp lower bound to avoid unreadable tiny UI
-        assertEquals(200, SensiMath.computeSafeGamingDensity(240, 30))
-        // Clamp boostPct max to 30%
-        assertEquals(294, SensiMath.computeSafeGamingDensity(420, 99))
+        assertEquals(220, SensiMath.computeSafeGamingDensity(240, 20))
+        // Clamp boostPct max to 20% anti-shake ceiling
+        assertEquals(336, SensiMath.computeSafeGamingDensity(420, 99))
     }
 
     @Test

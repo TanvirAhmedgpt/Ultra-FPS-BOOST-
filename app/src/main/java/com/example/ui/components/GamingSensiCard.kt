@@ -99,8 +99,8 @@ fun GamingSensiCard(
                 Text(
                     text = localizedText(
                         languageMode,
-                        "Gaming Sensi & DPI Engine",
-                        "গেমিং সেন্সি ও DPI ইঞ্জিন (রিয়েল)"
+                        "Anti-Shake Headshot Sensi",
+                        "অ্যান্টি-শেক হেডশট সেন্সি ও DPI"
                     ),
                     style = MaterialTheme.typography.titleMedium,
                     color = ElectricCyan
@@ -108,8 +108,8 @@ fun GamingSensiCard(
                 Text(
                     text = localizedText(
                         languageMode,
-                        "Boosts touch pointer speed & display DPI safely via Shizuku so drag swipes respond faster. Auto-resets on game exit.",
-                        "Shizuku-র মাধ্যমে আসল ফোনের DPI ও টাচ স্পিড বাড়িয়ে ড্র্যাগ রেসপন্স দ্রুত করে। গেম থেকে বের হলেই আগের অবস্থায় ফিরে যায়।"
+                        "Uses gentle 4%–13% anti-shake steps so drag shots lift smoothly to the head without screen jitter. Zero-Shizuku shortcuts work immediately; Shizuku is strictly optional for system DPI.",
+                        "হালকা ৪%–১৩% অ্যান্টি-শেক স্কেলিং ব্যবহার করে যাতে স্ক্রিন না কেঁপে ড্র্যাগে হেডশট লাগে। সিজুকা ছাড়াই অ্যাপের সব গেম-বার ও এইম ফিচার চলে; সিজুকা সম্পূর্ণ ঐচ্ছিক।"
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
@@ -194,9 +194,9 @@ fun GamingSensiCard(
                 )
             }
             Slider(
-                value = customBoostPct.toFloat(),
+                value = customBoostPct.coerceIn(2, 20).toFloat(),
                 onValueChange = { onChangeBoostPct(it.toInt()) },
-                valueRange = 5f..30f,
+                valueRange = 2f..20f,
                 colors = SliderDefaults.colors(
                     thumbColor = ElectricCyan,
                     activeTrackColor = ElectricCyan,
