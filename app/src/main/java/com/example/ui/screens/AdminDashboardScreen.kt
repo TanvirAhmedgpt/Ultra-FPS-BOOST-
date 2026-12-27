@@ -120,6 +120,7 @@ fun AdminDashboardScreen(
     ownerActionMessage: String? = null,
     developerAiSuggestState: com.example.ui.ai.DeveloperAiSuggestState = com.example.ui.ai.DeveloperAiSuggestState.Idle,
     onAiSuggestForCustomer: (AppUserRecord) -> Unit = {},
+    onLocalDraftForCustomer: (AppUserRecord) -> Unit = {},
     onResetDeveloperAiSuggest: () -> Unit = {},
     onClearOwnerActionMessage: () -> Unit = {},
     onSetUserBlocked: (targetUid: String, blocked: Boolean, reason: String) -> Unit = { _, _, _ -> },
@@ -811,6 +812,7 @@ fun AdminDashboardScreen(
             languageMode = languageMode,
             aiSuggestState = developerAiSuggestState,
             onRequestAiSuggest = { onAiSuggestForCustomer(targetForPreset) },
+            onRequestLocalDraft = { onLocalDraftForCustomer(targetForPreset) },
             onDismiss = {
                 onResetDeveloperAiSuggest()
                 presetTargetUser = null
@@ -905,6 +907,7 @@ private fun SendRemotePresetDialog(
     languageMode: LanguageMode,
     aiSuggestState: com.example.ui.ai.DeveloperAiSuggestState = com.example.ui.ai.DeveloperAiSuggestState.Idle,
     onRequestAiSuggest: () -> Unit = {},
+    onRequestLocalDraft: () -> Unit = {},
     onDismiss: () -> Unit,
     onSend: (WeaponClass, HeadshotFeel, Int, Int, String) -> Unit
 ) {
@@ -996,17 +999,39 @@ private fun SendRemotePresetDialog(
 
                 when (aiSuggestState) {
                     is com.example.ui.ai.DeveloperAiSuggestState.Error -> {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(CrimsonAlert.copy(alpha = 0.14f))
                                 .border(1.dp, CrimsonAlert.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                                 .padding(10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = CrimsonAlert, modifier = Modifier.size(16.dp))
-                            Text(aiSuggestState.message, style = MaterialTheme.typography.labelSmall, color = CrimsonAlert)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = CrimsonAlert, modifier = Modifier.size(16.dp))
+                                Text(aiSuggestState.message, style = MaterialTheme.typography.labelSmall, color = CrimsonAlert)
+                            }
+                            OutlinedButton(
+                                onClick = onRequestLocalDraft,
+                                border = BorderStroke(1.dp, EmeraldSafe.copy(alpha = 0.7f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = EmeraldSafe),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("admin_local_draft_button")
+                            ) {
+                                Text(
+                                    text = localizedText(
+                                        languageMode,
+                                        "Generate Hardware Setup Message (Offline)",
+                                        "অফলাইন হার্ডওয়্যার টিউনারে মেসেজ তৈরি করুন"
+                                    ),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                     is com.example.ui.ai.DeveloperAiSuggestState.Success -> {
@@ -1044,7 +1069,11 @@ private fun SendRemotePresetDialog(
 
                 HorizontalDivider(color = SpecularRim)
 
-                Text("Weapon Mode", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                Text(
+                    text = localizedText(languageMode, "Weapon Mode", "গান মোড (Weapon Mode)"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary
+                )
                 OutlinedButton(
                     onClick = { weapon = WeaponClass.ALL_ROUND },
                     border = BorderStroke(1.dp, if (weapon == WeaponClass.ALL_ROUND) EmeraldSafe else SpecularRim),
@@ -1056,7 +1085,11 @@ private fun SendRemotePresetDialog(
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
                 ) {
-                    Text("★ BR ALL-ROUND", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        localizedText(languageMode, "★ BR ALL-ROUND (1 Setup)", "★ BR অল-রাউন্ড (সব গান একসাথে)"),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1081,13 +1114,23 @@ private fun SendRemotePresetDialog(
                     }
                 }
 
-                Text("Headshot Feel", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                Text(
+                    text = localizedText(languageMode, "Headshot Feel (Aim Fixer)", "হেডশট ফিল (গুলি কোথায় যায়?)"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     HeadshotFeel.entries.forEach { f ->
                         val sel = feel == f
+                        val label = when {
+                            languageMode == LanguageMode.ENGLISH -> f.labelEn
+                            f == HeadshotFeel.STEADY -> "স্থির\nSTEADY"
+                            f == HeadshotFeel.PRO -> "প্রো\nPRO"
+                            else -> "দ্রুত\nSNAP"
+                        }
                         OutlinedButton(
                             onClick = { feel = f },
                             border = BorderStroke(1.dp, if (sel) EmeraldSafe else SpecularRim),
@@ -1100,12 +1143,22 @@ private fun SendRemotePresetDialog(
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
                         ) {
-                            Text(f.shortCode, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = label,
+                                fontSize = 9.5.sp,
+                                lineHeight = 11.5.sp,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
 
-                Text("Shizuku DPI Boost: +$dpiPct%", style = MaterialTheme.typography.labelSmall, color = AmberWarm)
+                Text(
+                    text = localizedText(languageMode, "Shizuku DPI Boost: +$dpiPct%", "Shizuku DPI বুস্ট: +$dpiPct%"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AmberWarm
+                )
                 Slider(
                     value = dpiPct.toFloat(),
                     onValueChange = { dpiPct = it.roundToInt().coerceIn(0, 20) },
@@ -1113,7 +1166,11 @@ private fun SendRemotePresetDialog(
                     colors = SliderDefaults.colors(thumbColor = AmberWarm, activeTrackColor = AmberWarm)
                 )
 
-                Text("Fire Button Size: $firePct%", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
+                Text(
+                    text = localizedText(languageMode, "Fire Button Size: $firePct%", "ফায়ার বাটন সাইজ: $firePct%"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ElectricCyan
+                )
                 Slider(
                     value = firePct.toFloat(),
                     onValueChange = { firePct = it.roundToInt().coerceIn(35, 65) },
@@ -1124,7 +1181,15 @@ private fun SendRemotePresetDialog(
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it.take(1500) },
-                    label = { Text("Full Setup Message for User (${note.length}/1500)") },
+                    label = {
+                        Text(
+                            localizedText(
+                                languageMode,
+                                "Setup Message for User (${note.length}/1500)",
+                                "ইউজারের জন্য পূর্ণাঙ্গ বাংলা নির্দেশনা (${note.length}/1500)"
+                            )
+                        )
+                    },
                     minLines = 4,
                     maxLines = 9,
                     colors = OutlinedTextFieldDefaults.colors(
@@ -1147,7 +1212,7 @@ private fun SendRemotePresetDialog(
                             .weight(1f)
                             .heightIn(min = 48.dp)
                     ) {
-                        Text("Cancel", color = TextSecondary)
+                        Text(localizedText(languageMode, "Cancel", "বাতিল"), color = TextSecondary)
                     }
                     Button(
                         onClick = { onSend(weapon, feel, dpiPct, firePct, note) },
@@ -1156,7 +1221,7 @@ private fun SendRemotePresetDialog(
                             .weight(1.2f)
                             .heightIn(min = 48.dp)
                     ) {
-                        Text("Send Preset", fontWeight = FontWeight.Bold)
+                        Text(localizedText(languageMode, "Send Preset", "পাঠিয়ে দিন"), fontWeight = FontWeight.Bold)
                     }
                 }
             }

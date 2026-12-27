@@ -864,6 +864,15 @@ fun AssistantScreen(
             }
 
             item {
+                com.example.ui.components.DragPracticeCard(
+                    languageMode = languageMode,
+                    selectedWeapon = settings.weaponClass,
+                    selectedFeel = settings.headshotFeel,
+                    fireButtonSizePct = settings.fireGuideScalePct
+                )
+            }
+
+            item {
                 com.example.ui.components.DeveloperCompactTouchStrip(
                     languageMode = languageMode,
                     sourceTag = "Floating HUD",

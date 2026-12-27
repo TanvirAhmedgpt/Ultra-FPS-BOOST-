@@ -262,34 +262,42 @@ enum class HeadshotFeel(
     val sliderDelta: Int,
     val boostDeltaPct: Int,
     val hintEn: String,
-    val hintBn: String
+    val hintBn: String,
+    val explainEn: String,
+    val explainBn: String
 ) {
     STEADY(
         shortCode = "STEADY",
         labelEn = "Steady",
-        labelBn = "স্থির",
+        labelBn = "স্থির (Steady)",
         sliderDelta = -5,
         boostDeltaPct = -1,
         hintEn = "Use if aim flies OVER head",
-        hintBn = "গুলি মাথার উপর দিয়ে গেলে"
+        hintBn = "গুলি মাথার উপর দিয়ে গেলে",
+        explainEn = "WHY & HOW: If your shots miss ABOVE the enemy's head or shake on 1-Taps, your speed is too high. STEADY dials General/Red Dot down (-5) and DPI down (-1%) so your drag locks cleanly ON the head instead of overshooting.",
+        explainBn = "কেন ও কীভাবে কাজ করে: যদি ড্র্যাগ করলে গুলি এনিমির মাথার উপর দিয়ে চলে যায় বা হাত কাঁপে, তাহলে স্পিড বেশি হয়ে গেছে। Steady (স্থির) দিলে General ও Red Dot (-৫) ও DPI (-১%) একটু কমে ক্রসহেয়ার সোজা মাথায় লক হবে!"
     ),
     PRO(
         shortCode = "PRO",
         labelEn = "Pro Lock",
-        labelBn = "প্রো লক",
+        labelBn = "প্রো লক (Pro)",
         sliderDelta = 0,
         boostDeltaPct = 0,
         hintEn = "Balanced crisp headshot tune",
-        hintBn = "সেরা ব্যালেন্সড হেডশট"
+        hintBn = "সেরা ব্যালেন্সড হেডশট",
+        explainEn = "WHY & HOW: Best all-round balance calibrated from your phone's RAM, screen Hz & real DPI. Gives smooth chest-to-head drag lift for SG, SMG & AR in both close and mid-range fights.",
+        explainBn = "কেন ও কীভাবে কাজ করে: আপনার ফোনের RAM, স্ক্রিন Hz ও আসল DPI হিসাব করে তৈরি সেরা ব্যালেন্সড সেটিং। কাছের শর্টগান ফাইট আর দূরের SMG/AR—দুটোতেই সহজ ও স্মুথ রেড-নাম্বার হেডশট দেয়।"
     ),
     SNAP(
         shortCode = "SNAP",
         labelEn = "Fast Snap",
-        labelBn = "ফাস্ট স্ন্যাপ",
+        labelBn = "ফাস্ট স্ন্যাপ (Snap)",
         sliderDelta = 5,
         boostDeltaPct = 2,
         hintEn = "Use if aim sticks on CHEST",
-        hintBn = "গুলি বুকে আটকে গেলে"
+        hintBn = "গুলি বুকে আটকে গেলে",
+        explainEn = "WHY & HOW: If bullets stick to the enemy's white chest/body even when you drag up, your phone needs extra lift. SNAP boosts General/Red Dot (+5) and DPI (+2%) so a short thumb flick jumps smoothly to the head.",
+        explainBn = "কেন ও কীভাবে কাজ করে: যদি ড্র্যাগ করার পরও গুলি এনিমির বুকে/শরীরে (White Damage) আটকে থাকে, তবে একটু বাড়তি স্পিড দরকার। Fast Snap দিলে General/Red Dot (+৫) ও DPI (+২%) বেড়ে বুকে থেকে দ্রুত মাথায় উঠে যাবে!"
     )
 }
 

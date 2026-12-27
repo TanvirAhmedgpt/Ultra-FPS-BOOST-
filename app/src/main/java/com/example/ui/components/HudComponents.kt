@@ -100,6 +100,15 @@ fun localizedText(mode: LanguageMode, en: String, bn: String): String = when (mo
 }
 
 /**
+ * Renders natural Bangla + English Mixed copy (technical terms in English, explanation in simple Bengali)
+ * when LanguageMode.MIXED or BANGLA is active, avoiding long duplicate English+Bangla text blocks.
+ */
+fun friendlyText(mode: LanguageMode, en: String, mixedBn: String): String = when (mode) {
+    LanguageMode.ENGLISH -> en
+    LanguageMode.BANGLA, LanguageMode.MIXED -> mixedBn
+}
+
+/**
  * Clean flagship matte carbon-obsidian backdrop with subtle studio ambient lighting.
  * Removes noisy wireframe gridlines for a refined, distraction-free gaming console look.
  */

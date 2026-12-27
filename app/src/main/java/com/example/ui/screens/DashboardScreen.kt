@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -114,6 +115,7 @@ fun DashboardScreen(
     onLaunchGame: (DetectedGame) -> Unit,
     selectedWeapon: com.example.model.WeaponClass = com.example.model.WeaponClass.ALL_ROUND,
     selectedFeel: com.example.model.HeadshotFeel = com.example.model.HeadshotFeel.PRO,
+    manualDpiBoostPct: Int = 0,
     onSelectWeapon: (com.example.model.WeaponClass) -> Unit = {},
     onSelectFeel: (com.example.model.HeadshotFeel) -> Unit = {},
     onActivateHeadshotMode: (com.example.model.WeaponClass) -> Unit = {},
@@ -285,6 +287,24 @@ fun DashboardScreen(
             )
         }
 
+        // 1-Glance Pre-Match 4-Point Readiness Strip
+        item {
+            PreMatchReadinessStrip(
+                languageMode = languageMode,
+                boostActive = boostState.isBoostActive,
+                refreshHz = telemetry.displayRefreshRateHz.toInt(),
+                tempC = telemetry.batteryTempCelsius,
+                hudRunning = assistantRunning,
+                missingPermissions = missingRequired,
+                onBoostTap = onToggleBoost,
+                onMonitorTap = { onNavigate(AppRoutes.MONITOR) },
+                onHudTap = { onNavigate(AppRoutes.ASSISTANT) },
+                onPermTap = {
+                    onNavigate(if (missingRequired > 0) AppRoutes.PERMISSIONS else AppRoutes.GUIDE)
+                }
+            )
+        }
+
         // Restore Floating HUD / Bubble Banner (always accessible if hidden)
         item {
             RestoreHudBanner(
@@ -355,6 +375,7 @@ fun DashboardScreen(
                 deviceProfile = profile,
                 selectedWeapon = selectedWeapon,
                 selectedFeel = selectedFeel,
+                manualDpiBoostPct = manualDpiBoostPct,
                 onSelectWeapon = onSelectWeapon,
                 onSelectFeel = onSelectFeel,
                 onActivateHeadshotMode = onActivateHeadshotMode
@@ -810,6 +831,127 @@ private fun QuickActionTile(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun PreMatchReadinessStrip(
+    languageMode: LanguageMode,
+    boostActive: Boolean,
+    refreshHz: Int,
+    tempC: Float,
+    hudRunning: Boolean,
+    missingPermissions: Int,
+    onBoostTap: () -> Unit,
+    onMonitorTap: () -> Unit,
+    onHudTap: () -> Unit,
+    onPermTap: () -> Unit
+) {
+    val isCool = tempC < 40f
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("pre_match_readiness_strip"),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = localizedText(
+                languageMode,
+                "PRE-MATCH READINESS (1-GLANCE)",
+                "ম্যাচ প্রস্তুতি চেক (ট্যাপ করে ঠিক করুন)"
+            ),
+            style = MaterialTheme.typography.labelSmall,
+            color = TextSecondary
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            ReadinessPill(
+                label = "BOOST",
+                value = if (boostActive) "ON" else "OFF",
+                ok = boostActive,
+                accentOk = EmeraldSafe,
+                accentWarn = AmberWarm,
+                onClick = onBoostTap,
+                tag = "readiness_boost_pill",
+                modifier = Modifier.weight(1f)
+            )
+            ReadinessPill(
+                label = "${refreshHz}Hz",
+                value = "${tempC.toInt()}°C",
+                ok = isCool,
+                accentOk = ElectricCyan,
+                accentWarn = CrimsonAlert,
+                onClick = onMonitorTap,
+                tag = "readiness_thermal_pill",
+                modifier = Modifier.weight(1f)
+            )
+            ReadinessPill(
+                label = "HUD",
+                value = if (hudRunning) "ACTIVE" else "READY",
+                ok = hudRunning,
+                accentOk = PlasmaPurple,
+                accentWarn = ElectricCyan,
+                onClick = onHudTap,
+                tag = "readiness_hud_pill",
+                modifier = Modifier.weight(1f)
+            )
+            ReadinessPill(
+                label = localizedText(languageMode, "SETUP", "সেটআপ"),
+                value = if (missingPermissions == 0) "OK ✓" else "$missingPermissions FIX",
+                ok = missingPermissions == 0,
+                accentOk = EmeraldSafe,
+                accentWarn = AmberWarm,
+                onClick = onPermTap,
+                tag = "readiness_setup_pill",
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReadinessPill(
+    label: String,
+    value: String,
+    ok: Boolean,
+    accentOk: Color,
+    accentWarn: Color,
+    onClick: () -> Unit,
+    tag: String,
+    modifier: Modifier = Modifier
+) {
+    val accent = if (ok) accentOk else accentWarn
+    Surface(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .testTag(tag),
+        shape = RoundedCornerShape(12.dp),
+        color = accent.copy(alpha = 0.11f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = label,
+                fontSize = 9.sp,
+                color = TextSecondary,
+                maxLines = 1
+            )
+            Text(
+                text = value,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = accent,
+                maxLines = 1
+            )
         }
     }
 }

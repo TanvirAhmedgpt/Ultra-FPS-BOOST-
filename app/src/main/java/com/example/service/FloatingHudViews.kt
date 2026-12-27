@@ -14,6 +14,7 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.model.HeadshotFeel
+import com.example.model.LanguageMode
 import com.example.model.WeaponClass
 
 internal data class HudPanelRefs(
@@ -28,10 +29,12 @@ internal data class HudPanelRefs(
     val pingValue: TextView,
     val weaponButtons: Map<WeaponClass, TextView>,
     val feelButtons: Map<HeadshotFeel, TextView>,
+    val weaponLabel: TextView,
     val copySensiButton: TextView,
     val weaponSensiRow1Text: TextView,
     val weaponSensiRow2Text: TextView,
     val weaponTipText: TextView,
+    val dpiLabel: TextView,
     val dpiMinusButton: TextView,
     val dpiReadoutText: TextView,
     val dpiPlusButton: TextView,
@@ -562,7 +565,7 @@ internal object FloatingHudViews {
         root.addView(actionRow)
 
         val devCredit = TextView(context).apply {
-            text = "ULTRA FPS v2.8 • BY MOHAMMAD TANVIR AHMED"
+            text = "ULTRA FPS v2.9 • BY MOHAMMAD TANVIR AHMED"
             setTextColor(Color.parseColor("#668D9DB5"))
             textSize = 7.0f
             letterSpacing = 0.04f
@@ -586,10 +589,12 @@ internal object FloatingHudViews {
             pingValue = pingVal,
             weaponButtons = weaponButtons,
             feelButtons = feelButtons,
+            weaponLabel = weaponLabel,
             copySensiButton = copyBtn,
             weaponSensiRow1Text = weaponSensiRow1,
             weaponSensiRow2Text = weaponSensiRow2,
             weaponTipText = weaponTipText,
+            dpiLabel = dpiLabel,
             dpiMinusButton = dpiMinusBtn,
             dpiReadoutText = dpiReadout,
             dpiPlusButton = dpiPlusBtn,
@@ -612,6 +617,25 @@ internal object FloatingHudViews {
             hideButton = hideBtn,
             closeButton = closeBtn
         )
+    }
+
+    fun applyLanguage(refs: HudPanelRefs, languageMode: LanguageMode) {
+        val isEn = languageMode == LanguageMode.ENGLISH
+        refs.weaponLabel.text = if (isEn) "SET IN FREE FIRE (0–200)" else "ফ্রি ফায়ারে বসান (0–200)"
+        refs.copySensiButton.text = if (isEn) "COPY" else "কপি COPY"
+        refs.dpiLabel.text = if (isEn) "AUTO ON PHONE (SHIZUKU DPI)" else "অটো ফোন DPI (SHIZUKU)"
+        refs.weaponButtons[WeaponClass.ALL_ROUND]?.text = if (isEn) {
+            "★  ALL-ROUND (BR)  •  1 SETUP FOR ALL GUNS"
+        } else {
+            "★  ALL-ROUND (BR) • ১ সেটিংয়ে সব গান"
+        }
+        refs.feelButtons.forEach { (feel, tv) ->
+            tv.text = when (feel) {
+                HeadshotFeel.STEADY -> if (isEn) "STEADY" else "স্থির STEADY"
+                HeadshotFeel.PRO -> if (isEn) "PRO LOCK" else "প্রো PRO"
+                HeadshotFeel.SNAP -> if (isEn) "SNAP UP" else "দ্রুত SNAP"
+            }
+        }
     }
 
     fun styleWeaponButtons(

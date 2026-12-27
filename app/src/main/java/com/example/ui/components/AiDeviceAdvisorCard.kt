@@ -76,7 +76,8 @@ fun AiDeviceAdvisorCard(
     coachState: AiCoachChatState,
     onAnalyzeClick: () -> Unit,
     onApplyRecommendation: (AiDeviceRecommendation) -> Unit,
-    onAskCoach: (String) -> Unit
+    onAskCoach: (String) -> Unit,
+    onRunLocalCalibrator: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var coachQuestion by remember { mutableStateOf("") }
@@ -177,22 +178,47 @@ fun AiDeviceAdvisorCard(
         when (advisorState) {
             is AiAdvisorUiState.Error -> {
                 Spacer(modifier = Modifier.height(10.dp))
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(CrimsonAlert.copy(alpha = 0.14f))
                         .border(1.dp, CrimsonAlert.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                         .padding(10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.Top
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = CrimsonAlert, modifier = Modifier.size(18.dp))
-                    Text(
-                        text = advisorState.message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = CrimsonAlert
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = CrimsonAlert, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = advisorState.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CrimsonAlert
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onRunLocalCalibrator,
+                        border = BorderStroke(1.dp, EmeraldSafe.copy(alpha = 0.7f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = EmeraldSafe),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("local_hardware_calibrator_fallback_button")
+                    ) {
+                        Text(
+                            text = localizedText(
+                                languageMode,
+                                "Run Instant On-Device Calibrator (Offline)",
+                                "অফলাইন স্মার্ট ডিভাইস টিউনার চালু করুন (তাৎক্ষণিক)"
+                            ),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
             is AiAdvisorUiState.Success -> {
@@ -213,7 +239,11 @@ fun AiDeviceAdvisorCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = localizedText(languageMode, "AI RECOMMENDED SETUP", "AI সেরা সেটিং"),
+                            text = if (rec.isLocalFallback) {
+                                localizedText(languageMode, "LOCAL DEVICE ENGINE", "লোকাল ডিভাইস টিউনার")
+                            } else {
+                                localizedText(languageMode, "AI RECOMMENDED SETUP", "AI সেরা সেটিং")
+                            },
                             style = MaterialTheme.typography.labelLarge,
                             color = EmeraldSafe
                         )
@@ -238,10 +268,10 @@ fun AiDeviceAdvisorCard(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        AiMetricBadge("MODE", rec.recommendedWeapon.shortCode, EmeraldSafe)
-                        AiMetricBadge("FEEL", rec.recommendedFeel.shortCode, ElectricCyan)
-                        AiMetricBadge("DPI", "+${rec.recommendedDpiBoostPct}%", AmberWarm)
-                        AiMetricBadge("FIRE", "${rec.recommendedFireBtnPct}%", PlasmaPurple)
+                        AiMetricBadge(if (languageMode == LanguageMode.ENGLISH) "MODE" else "মোড MODE", rec.recommendedWeapon.shortCode, EmeraldSafe)
+                        AiMetricBadge(if (languageMode == LanguageMode.ENGLISH) "FEEL" else "ফিল FEEL", rec.recommendedFeel.shortCode, ElectricCyan)
+                        AiMetricBadge(if (languageMode == LanguageMode.ENGLISH) "DPI" else "DPI বুস্ট", "+${rec.recommendedDpiBoostPct}%", AmberWarm)
+                        AiMetricBadge(if (languageMode == LanguageMode.ENGLISH) "FIRE" else "ফায়ার বাটন", "${rec.recommendedFireBtnPct}%", PlasmaPurple)
                     }
 
                     HorizontalDivider(color = SpecularRim)
@@ -250,8 +280,8 @@ fun AiDeviceAdvisorCard(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        AiMetricBadge("GEN", "${rec.general}", TextPrimary)
-                        AiMetricBadge("RED", "${rec.redDot}", TextPrimary)
+                        AiMetricBadge(if (languageMode == LanguageMode.ENGLISH) "GEN" else "জেনারেল GEN", "${rec.general}", TextPrimary)
+                        AiMetricBadge(if (languageMode == LanguageMode.ENGLISH) "RED" else "রেড ডট", "${rec.redDot}", TextPrimary)
                         AiMetricBadge("2X", "${rec.scope2x}", TextPrimary)
                         AiMetricBadge("4X", "${rec.scope4x}", TextPrimary)
                         AiMetricBadge("AWM", "${rec.sniperScope}", TextPrimary)

@@ -73,6 +73,7 @@ fun BoostScreen(
     aiAdvisorState: com.example.ui.ai.AiAdvisorUiState = com.example.ui.ai.AiAdvisorUiState.Idle,
     aiCoachState: com.example.ui.ai.AiCoachChatState = com.example.ui.ai.AiCoachChatState.Idle,
     onAnalyzeWithAi: () -> Unit = {},
+    onRunLocalCalibrator: () -> Unit = {},
     onApplyAiRecommendation: (com.example.ui.ai.AiDeviceRecommendation) -> Unit = {},
     onAskAiCoach: (String) -> Unit = {},
     onOpenSetupGuide: () -> Unit,
@@ -116,6 +117,7 @@ fun BoostScreen(
                     advisorState = aiAdvisorState,
                     coachState = aiCoachState,
                     onAnalyzeClick = onAnalyzeWithAi,
+                    onRunLocalCalibrator = onRunLocalCalibrator,
                     onApplyRecommendation = onApplyAiRecommendation,
                     onAskCoach = onAskAiCoach
                 )
@@ -205,6 +207,15 @@ fun BoostScreen(
                     onSelectFeel = onSelectFeel,
                     onActivateHeadshotMode = onActivateHeadshotMode,
                     manualDpiBoostPct = if (settings.sensiPreset == com.example.model.SensiPreset.OFF) 0 else settings.customSensiBoostPct
+                )
+            }
+
+            item {
+                com.example.ui.components.DragPracticeCard(
+                    languageMode = languageMode,
+                    selectedWeapon = settings.weaponClass,
+                    selectedFeel = settings.headshotFeel,
+                    fireButtonSizePct = settings.fireGuideScalePct
                 )
             }
 

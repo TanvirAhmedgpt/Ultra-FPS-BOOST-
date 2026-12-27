@@ -109,6 +109,7 @@ class FloatingAssistantService : Service() {
     private var lastCrosshairLayoutKey: String = ""
     private var watcherPollMs: Long = 1200L
     private var positionsLoaded: Boolean = false
+    private var languageMode: com.example.model.LanguageMode = com.example.model.LanguageMode.MIXED
 
     // Game Space watcher tracking state
     private var lastAutoDetectedGamePkg: String? = null
@@ -284,6 +285,7 @@ class FloatingAssistantService : Service() {
                 autoApplySensiOnGame = s.autoApplySensiOnGame
                 customSensiBoostPct = s.customSensiBoostPct
                 gameProfiles = s.gameProfiles
+                languageMode = s.languageMode
                 if (!positionsLoaded) {
                     savedBubbleX = s.bubbleX
                     savedBubbleY = s.bubbleY
@@ -692,9 +694,14 @@ class FloatingAssistantService : Service() {
                         targetGamePackage = _detectedActiveGame.value,
                         maxHzValue = prof?.maxSupportedRefreshRateHz ?: 60f
                     )
+                    val feelMsg = if (languageMode == com.example.model.LanguageMode.ENGLISH) {
+                        "${selectedFeel.shortCode}: ${selectedFeel.hintEn} • GEN ${plan.general}"
+                    } else {
+                        "${selectedFeel.labelBn}: ${selectedFeel.hintBn} • জেনারেল ${plan.general}"
+                    }
                     Toast.makeText(
                         this@FloatingAssistantService,
-                        "${selectedFeel.shortCode}: ${selectedFeel.hintEn} • GEN ${plan.general}",
+                        feelMsg,
                         Toast.LENGTH_SHORT
                     ).show()
                     refreshPanelUI()
@@ -1034,11 +1041,16 @@ class FloatingAssistantService : Service() {
         }
         val activeDpiBoostForBalance = if (sensiPreset == com.example.model.SensiPreset.OFF) 0 else customSensiBoostPct
         val weaponPlan = com.example.engine.WeaponSensiEngine.adjustForManualDpi(basePlan, activeDpiBoostForBalance)
+        FloatingHudViews.applyLanguage(refs, languageMode)
         FloatingHudViews.styleWeaponButtons(this, refs.weaponButtons, weaponClass)
         FloatingHudViews.styleFeelButtons(this, refs.feelButtons, headshotFeel)
         refs.weaponSensiRow1Text.text = "GEN ${weaponPlan.general} • RED ${weaponPlan.redDot} • 2X ${weaponPlan.scope2x}"
         refs.weaponSensiRow2Text.text = "4X ${weaponPlan.scope4x} • SNP ${weaponPlan.sniperScope} • FIRE ${weaponPlan.fireButtonSizePct}%"
-        refs.weaponTipText.text = weaponPlan.quickTipEn
+        refs.weaponTipText.text = if (languageMode == com.example.model.LanguageMode.ENGLISH) {
+            weaponPlan.quickTipEn
+        } else {
+            weaponPlan.quickTipBn
+        }
 
         // Show Fire-Button Calibrator Drag/Lock + Size deck when CAL is active
         refs.calControlsRow.visibility = if (fireButtonGuideEnabled) android.view.View.VISIBLE else android.view.View.GONE

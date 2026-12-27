@@ -211,4 +211,18 @@ class SensiEngineTest {
         assertTrue(clip.contains("Red Dot: ${highDpi.redDot}"))
         assertTrue(clip.contains("manually in Free Fire"))
     }
+
+    @Test
+    fun headshotFeel_explanationsAndAppCheckDiagnosticsArePresent() {
+        val explainsBn = com.example.model.HeadshotFeel.entries.map { it.explainBn }.toSet()
+        val explainsEn = com.example.model.HeadshotFeel.entries.map { it.explainEn }.toSet()
+        assertEquals(3, explainsBn.size)
+        assertEquals(3, explainsEn.size)
+        com.example.model.HeadshotFeel.entries.forEach { feel ->
+            assertTrue("Missing Bangla label for $feel", feel.labelBn.isNotBlank())
+            assertTrue("Missing Bangla explain for $feel", feel.explainBn.isNotBlank())
+            assertTrue("Missing English explain for $feel", feel.explainEn.isNotBlank())
+        }
+        assertTrue(com.example.engine.AppCheckDiagnostics.activeProviderName.isNotBlank())
+    }
 }

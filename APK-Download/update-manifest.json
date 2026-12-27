@@ -1,11 +1,11 @@
 {
   "packageName": "com.aistudio.ultrafps.tnaqvx",
-  "versionCode": 19,
-  "versionName": "2.8.0",
-  "apkUrl": "https://github.com/TanvirAhmedgpt/Ultra-FPS-BOOST-/releases/download/v2.8.0/ULTRA-FPS-v2.8.0-debug.apk",
-  "sha256": "226a0a98c9a24aadae0cbe085302c1e259a4da4443db887dd803b816afd6a695",
-  "releaseNotes": "v2.8.0 (Step 4 Final): Added live Gemini AI Device Optimizer (auto-tunes DPI, weapon mode, feel, fire button & Free Fire 0-200 sliders for Low/Mid/High/Flagship phones + AI Coach Q&A via Firebase AI Logic & App Check), Developer AI Co-Pilot in Owner Hub (analyzes any user's phone and drafts a complete Bengali coaching message with exact sliders & usage guide for 1-tap send), Post-Match Heat/RAM/Ping Report Card in Monitor, and full app audit/warning cleanup.",
+  "versionCode": 20,
+  "versionName": "2.9.0",
+  "apkUrl": "https://github.com/TanvirAhmedgpt/Ultra-FPS-BOOST-/releases/download/v2.9.0/ULTRA-FPS-v2.9.0-debug.apk",
+  "sha256": "751a2a3e1e58b29d013c768d653ca3b2edce29fe77b15f43323ec4da485717cf",
+  "releaseNotes": "v2.9.0: Fixed 'Firebase App Check token is invalid' on real phones (switches sideloaded APKs cleanly to reCAPTCHA Enterprise while preserving test harness debug tokens) + added Local Hardware Calibrator offline fallback, upgraded Headshot Feel (স্থির Steady / প্রো Pro / ফাস্ট Snap) & Floating HUD to beginner-friendly Bangla + English Mixed with full 'Why & How' guides, added interactive Chest-to-Head Drag Practice Pad & 1-glance Pre-Match Readiness strip, synced Dashboard DPI sliders, and surfaced the Post-Match Heat/RAM/Ping Report Card in Monitor.",
   "mandatory": true,
-  "minSupportedVersion": 19,
+  "minSupportedVersion": 20,
   "releaseDate": "2026-12-27"
 }

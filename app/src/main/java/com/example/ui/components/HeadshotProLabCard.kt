@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -41,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -110,19 +112,19 @@ fun HeadshotProLabCard(
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
                     Text(
-                        text = localizedText(
+                        text = friendlyText(
                             languageMode,
                             "FREE FIRE HEADSHOT LAB",
-                            "ফ্রি ফায়ার হেডশট প্রো ল্যাব"
+                            "Free Fire হেডশট প্রো ল্যাব"
                         ),
                         style = MaterialTheme.typography.titleMedium,
                         color = ElectricCyan
                     )
                     Text(
-                        text = localizedText(
+                        text = friendlyText(
                             languageMode,
-                            "Smart sensitivity + Aim Miss-Fixer + Drag Guide",
-                            "স্মার্ট সেন্সি + এইম ফিক্সার + ড্র্যাগ গাইড"
+                            "Smart Sensitivity + Aim Miss-Fixer + Drag Guide",
+                            "সহজ সেন্সি + Headshot Feel ফিক্সার + ড্র্যাগ গাইড"
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary
@@ -134,7 +136,7 @@ fun HeadshotProLabCard(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Crystal-clear AUTO vs MANUAL explanation banner (answers user confusion directly!)
+        // Crystal-clear AUTO vs MANUAL explanation banner (simple friendly Bangla + English Mixed)
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = AmberWarm.copy(alpha = 0.09f),
@@ -156,24 +158,24 @@ fun HeadshotProLabCard(
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = localizedText(
+                        text = friendlyText(
                             languageMode,
-                            "IMPORTANT: Set Sliders Manually in Free Fire",
-                            "জরুরি: এই মানগুলো ফ্রি ফায়ার সেটিংসে বসাতে হবে"
+                            "HOW TO APPLY (MANUAL vs AUTO)",
+                            "কীভাবে ব্যবহার করবেন? (খুব সহজ)"
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = AmberWarm,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = localizedText(
+                        text = friendlyText(
                             languageMode,
-                            "• MANUAL: Copy GEN / RED / 2X / 4X / SNP / FIRE % into Free Fire → Settings → Sensitivity.\n• AUTO (Phone): DPI, Touch Speed, Hz Lock, 0.5x Anim, Crosshair & Drag Rail apply automatically.",
-                            "• নিজে বসান: নিচের GEN / RED / 2X / 4X / SNP / FIRE % মানগুলো ফ্রি ফায়ার → Settings → Sensitivity-তে দিন।\n• অটো কাজ: Shizuku DPI, টাচ স্পিড, Hz লক, 0.5x অ্যানিম, ক্রসহেয়ার ও ড্র্যাগ রেল অটো চালু হয়।"
+                            "• MANUAL: Enter GEN / RED / 2X / 4X / AWM / FIRE % inside Free Fire → Settings → Sensitivity.\n• AUTO (Phone): Shizuku DPI (+${plan.recommendedBoostPct}%), Touch Speed, Hz Lock & Reticle apply automatically.",
+                            "১) Free Fire গেমে বসান (Manual): নিচের General, Red Dot, 2x, 4x, AWM ও Fire Button % মানগুলো ফ্রি ফায়ার Settings → Sensitivity-তে দিন।\n২) ফোনে অটো কাজ (Auto): নিচের 'অটো চালু' চাপলে Shizuku DPI (+${plan.recommendedBoostPct}%), Touch Speed, Max Hz লক ও Aim Reticle অটো চালু হবে!"
                         ),
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextPrimary.copy(alpha = 0.88f),
-                        lineHeight = 15.sp
+                        color = TextPrimary.copy(alpha = 0.90f),
+                        lineHeight = 16.sp
                     )
                 }
             }
@@ -199,10 +201,10 @@ fun HeadshotProLabCard(
                     .testTag("headshot_weapon_all_round")
             ) {
                 Text(
-                    text = localizedText(
+                    text = friendlyText(
                         languageMode,
-                        "★  ALL-ROUND (BR)  •  1 Setup for SG + SMG + AR + AWM",
-                        "★  BR অল-রাউন্ড  •  ১ সেটিংয়েই SG + SMG + AR + AWM"
+                        "★ ALL-ROUND (BR) • 1 Setup for SG + SMG + AR + AWM",
+                        "★ BR অল-রাউন্ড (সব গান) • ১ সেটিংয়েই SG + SMG + AR + AWM"
                     ),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -242,7 +244,7 @@ fun HeadshotProLabCard(
                                 .testTag("headshot_weapon_${w.name.lowercase()}")
                         ) {
                             Text(
-                                text = "${w.shortCode}  •  ${localizedText(languageMode, w.labelEn, w.labelBn)}",
+                                text = friendlyText(languageMode, "${w.shortCode} • ${w.labelEn}", w.labelBn),
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -257,31 +259,31 @@ fun HeadshotProLabCard(
         Spacer(modifier = Modifier.height(6.dp))
 
         Text(
-            text = localizedText(languageMode, selectedWeapon.subtitleEn, selectedWeapon.subtitleBn),
+            text = friendlyText(languageMode, selectedWeapon.subtitleEn, selectedWeapon.subtitleBn),
             style = MaterialTheme.typography.labelSmall,
             color = TextSecondary
         )
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Interactive Aim Miss-Fixer ("গুলি কোথায় যাচ্ছে?")
+        // Interactive Headshot Feel / Aim Miss-Fixer (Bangla + English Mixed + WHY & HOW!)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = localizedText(
+                text = friendlyText(
                     languageMode,
-                    "WHERE DO SHOTS MISS?",
-                    "গুলি কোথায় যাচ্ছে?"
+                    "HEADSHOT FEEL (AIM FIXER)",
+                    "Headshot Feel (গুলি কোথায় যাচ্ছে?)"
                 ),
-                fontSize = 10.sp,
+                fontSize = 10.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = ElectricCyan
             )
             Text(
-                text = localizedText(languageMode, selectedFeel.hintEn, selectedFeel.hintBn),
+                text = friendlyText(languageMode, selectedFeel.hintEn, selectedFeel.hintBn),
                 style = MaterialTheme.typography.labelSmall,
                 color = EmeraldSafe,
                 maxLines = 1,
@@ -301,9 +303,21 @@ fun HeadshotProLabCard(
                     HeadshotFeel.SNAP -> ElectricCyan
                 }
                 val btnLabel = when (feel) {
-                    HeadshotFeel.STEADY -> localizedText(languageMode, "OVER HEAD\nSTEADY", "মাথার উপর\nSTEADY")
-                    HeadshotFeel.PRO -> localizedText(languageMode, "BALANCED\nPRO LOCK", "সঠিক\nPRO LOCK")
-                    HeadshotFeel.SNAP -> localizedText(languageMode, "ON CHEST\nSNAP UP", "বুকে আটকায়\nSNAP")
+                    HeadshotFeel.STEADY -> friendlyText(
+                        languageMode,
+                        "STEADY\nOver Head",
+                        "Steady (স্থির)\nমাথার উপর গেলে"
+                    )
+                    HeadshotFeel.PRO -> friendlyText(
+                        languageMode,
+                        "PRO LOCK\nBalanced",
+                        "Pro Lock (প্রো)\nসেরা ব্যালেন্স"
+                    )
+                    HeadshotFeel.SNAP -> friendlyText(
+                        languageMode,
+                        "FAST SNAP\nOn Chest",
+                        "Fast Snap (দ্রুত)\nবুকে আটকালে"
+                    )
                 }
                 OutlinedButton(
                     onClick = { onSelectFeel(feel) },
@@ -324,16 +338,48 @@ fun HeadshotProLabCard(
                         fontSize = 9.5.sp,
                         lineHeight = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        textAlign = TextAlign.Center,
                         maxLines = 2
                     )
                 }
             }
         }
 
+        // Beginner-friendly "কেন ও কীভাবে কাজ করে?" live explanation card for selected Headshot Feel!
+        Spacer(modifier = Modifier.height(8.dp))
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = EmeraldSafe.copy(alpha = 0.08f),
+            border = BorderStroke(1.dp, EmeraldSafe.copy(alpha = 0.32f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("headshot_feel_why_how_box")
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Psychology,
+                    contentDescription = null,
+                    tint = EmeraldSafe,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .padding(top = 2.dp)
+                )
+                Text(
+                    text = friendlyText(languageMode, selectedFeel.explainEn, selectedFeel.explainBn),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextPrimary.copy(alpha = 0.92f),
+                    lineHeight = 16.sp
+                )
+            }
+        }
+
         Spacer(modifier = Modifier.height(10.dp))
 
-        // 3x3 Calibration Box with crisp MANUAL vs AUTO header tags
+        // Calibration Box with crisp Bangla+English Mixed badges
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -353,60 +399,116 @@ fun HeadshotProLabCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = localizedText(
+                    text = friendlyText(
                         languageMode,
                         "MANUAL → FREE FIRE SETTINGS",
-                        "ফ্রি ফায়ারে বসান (ম্যানুয়াল)"
+                        "Free Fire গেমে বসান (ম্যানুয়াল)"
                     ),
-                    fontSize = 9.sp,
+                    fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = AmberWarm
                 )
                 Text(
-                    text = "sw${swDp}dp",
+                    text = "Screen DPI: sw${swDp}dp",
                     fontSize = 9.sp,
                     fontFamily = JetBrainsMonoFamily,
                     color = TextSecondary
                 )
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SliderBadge("GENERAL", "${plan.general}", ElectricCyan, Modifier.weight(1f))
-                SliderBadge("RED DOT", "${plan.redDot}", EmeraldSafe, Modifier.weight(1f))
-                SliderBadge("2X SCOPE", "${plan.scope2x}", PlasmaPurple, Modifier.weight(1f))
+                SliderBadge(
+                    label = friendlyText(languageMode, "GENERAL", "General (জেনারেল)"),
+                    value = "${plan.general}",
+                    accent = ElectricCyan,
+                    modifier = Modifier.weight(1f)
+                )
+                SliderBadge(
+                    label = friendlyText(languageMode, "RED DOT", "Red Dot (রেড ডট)"),
+                    value = "${plan.redDot}",
+                    accent = EmeraldSafe,
+                    modifier = Modifier.weight(1f)
+                )
+                SliderBadge(
+                    label = friendlyText(languageMode, "2X SCOPE", "2x স্কোপ"),
+                    value = "${plan.scope2x}",
+                    accent = PlasmaPurple,
+                    modifier = Modifier.weight(1f)
+                )
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SliderBadge("4X SCOPE", "${plan.scope4x}", ElectricCyan, Modifier.weight(1f))
-                SliderBadge("SNIPER", "${plan.sniperScope}", AmberWarm, Modifier.weight(1f))
-                SliderBadge("FREE LOOK", "${plan.freeLook}", TextPrimary, Modifier.weight(1f))
+                SliderBadge(
+                    label = friendlyText(languageMode, "4X SCOPE", "4x স্কোপ"),
+                    value = "${plan.scope4x}",
+                    accent = ElectricCyan,
+                    modifier = Modifier.weight(1f)
+                )
+                SliderBadge(
+                    label = friendlyText(languageMode, "SNIPER", "Sniper (AWM)"),
+                    value = "${plan.sniperScope}",
+                    accent = AmberWarm,
+                    modifier = Modifier.weight(1f)
+                )
+                SliderBadge(
+                    label = friendlyText(languageMode, "FREE LOOK", "Free Look (ফ্রি লুক)"),
+                    value = "${plan.freeLook}",
+                    accent = TextPrimary,
+                    modifier = Modifier.weight(1f)
+                )
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SliderBadge("FIRE BTN SIZE", "${plan.fireButtonSizePct}%", EmeraldSafe, Modifier.weight(1f))
-                SliderBadge("DRAG STYLE", selectedWeapon.shortCode, PlasmaPurple, Modifier.weight(1f))
+                SliderBadge(
+                    label = friendlyText(languageMode, "FIRE BTN SIZE", "Fire Button (ফায়ার বাটন)"),
+                    value = "${plan.fireButtonSizePct}%",
+                    accent = EmeraldSafe,
+                    modifier = Modifier.weight(1f)
+                )
+                SliderBadge(
+                    label = friendlyText(languageMode, "DRAG STYLE", "খেলার ধরন (Mode)"),
+                    value = selectedWeapon.shortCode,
+                    accent = PlasmaPurple,
+                    modifier = Modifier.weight(1f)
+                )
             }
             Text(
-                text = localizedText(
+                text = friendlyText(
                     languageMode,
-                    "AUTO VIA SHIZUKU (PHONE)",
-                    "ফোনে অটো চালু হবে (সিজুকা)"
+                    "AUTO ON PHONE VIA SHIZUKU",
+                    "ফোনে অটো চালু হবে (Shizuku সিস্টেম বুস্ট)"
                 ),
-                fontSize = 9.sp,
+                fontSize = 9.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = EmeraldSafe,
                 modifier = Modifier.padding(top = 2.dp)
             )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SliderBadge("DPI BOOST", "+${plan.recommendedBoostPct}%", EmeraldSafe, Modifier.weight(1f))
-                SliderBadge("PRESET", plan.recommendedPreset.shortCode, ElectricCyan, Modifier.weight(1f))
-                SliderBadge("FEEL", selectedFeel.shortCode, AmberWarm, Modifier.weight(1f))
+                SliderBadge(
+                    label = friendlyText(languageMode, "DPI BOOST", "DPI বুস্ট"),
+                    value = "+${plan.recommendedBoostPct}%",
+                    accent = EmeraldSafe,
+                    modifier = Modifier.weight(1f)
+                )
+                SliderBadge(
+                    label = friendlyText(languageMode, "PRESET", "প্রিসেট (Preset)"),
+                    value = plan.recommendedPreset.shortCode,
+                    accent = ElectricCyan,
+                    modifier = Modifier.weight(1f)
+                )
+                SliderBadge(
+                    label = friendlyText(languageMode, "FEEL", "ফিল (Feel)"),
+                    value = friendlyText(languageMode, selectedFeel.shortCode, selectedFeel.labelBn.substringBefore(" ")),
+                    accent = AmberWarm,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = localizedText(languageMode, plan.dragTechniqueEn, plan.dragTechniqueBn),
+            text = friendlyText(languageMode, plan.dragTechniqueEn, plan.dragTechniqueBn),
             style = MaterialTheme.typography.bodySmall,
-            color = TextPrimary.copy(alpha = 0.9f)
+            color = TextPrimary.copy(alpha = 0.9f),
+            lineHeight = 18.sp
         )
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -422,10 +524,10 @@ fun HeadshotProLabCard(
                     cm.setPrimaryClip(ClipData.newPlainText("ULTRA FPS Free Fire Sensitivity", text))
                     Toast.makeText(
                         context,
-                        localizedText(
+                        friendlyText(
                             languageMode,
                             "Copied! Enter these values in Free Fire → Sensitivity",
-                            "কপি হয়েছে! এবার ফ্রি ফায়ার → Sensitivity-তে বসান"
+                            "কপি হয়েছে! এবার Free Fire → Settings → Sensitivity-তে বসান"
                         ),
                         Toast.LENGTH_LONG
                     ).show()
@@ -441,7 +543,7 @@ fun HeadshotProLabCard(
                 Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy sensitivity", modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(5.dp))
                 Text(
-                    text = localizedText(languageMode, "COPY", "কপি"),
+                    text = friendlyText(languageMode, "COPY", "কপি COPY"),
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.sp
                 )
@@ -463,10 +565,10 @@ fun HeadshotProLabCard(
                 Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(17.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = localizedText(
+                    text = friendlyText(
                         languageMode,
                         "APPLY AUTO (${selectedWeapon.shortCode})",
-                        "অটো চালু (${selectedWeapon.shortCode})"
+                        "অটো চালু করুন (${selectedWeapon.shortCode})"
                     ),
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.5.sp,
@@ -490,15 +592,16 @@ private fun SliderBadge(
             .clip(RoundedCornerShape(10.dp))
             .background(VoidBlack.copy(alpha = 0.58f))
             .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-            .padding(vertical = 6.dp, horizontal = 6.dp),
+            .padding(vertical = 6.dp, horizontal = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             text = label,
-            fontSize = 8.sp,
+            fontSize = 8.5.sp,
             fontWeight = FontWeight.Bold,
             color = TextSecondary,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
         Text(
             text = value,

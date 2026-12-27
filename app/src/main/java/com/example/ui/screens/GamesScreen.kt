@@ -634,12 +634,12 @@ private fun GameProfileEditorDialog(
 
                 // Weapon class
                 Text(
-                    text = localizedText(languageMode, "Weapon Class", "অস্ত্রের ধরন"),
+                    text = localizedText(languageMode, "Weapon Class", "অস্ত্রের ধরন (Weapon Mode)"),
                     style = MaterialTheme.typography.labelLarge,
                     color = TextPrimary
                 )
                 ProfileSelectChip(
-                    label = localizedText(languageMode, "★ BR ALL-ROUND (1 Setup for All)", "★ BR অল-রাউন্ড (সব গান)"),
+                    label = localizedText(languageMode, "★ BR ALL-ROUND (1 Setup for All)", "★ BR অল-রাউন্ড (সব গান একসাথে)"),
                     selected = weapon == WeaponClass.ALL_ROUND,
                     accent = EmeraldSafe,
                     onClick = { weapon = WeaponClass.ALL_ROUND },
@@ -650,8 +650,19 @@ private fun GameProfileEditorDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     WeaponClass.entries.filter { it != WeaponClass.ALL_ROUND }.forEach { w ->
+                        val chipLabel = localizedText(
+                            languageMode,
+                            w.shortCode,
+                            when (w) {
+                                WeaponClass.ONE_TAP -> "১-ট্যাপ"
+                                WeaponClass.SMG_DRAG -> "SMG"
+                                WeaponClass.AR_PRECISION -> "AR"
+                                WeaponClass.AWM_SNIPER -> "AWM"
+                                WeaponClass.ALL_ROUND -> "সব গান"
+                            }
+                        )
                         ProfileSelectChip(
-                            label = w.shortCode,
+                            label = chipLabel,
                             selected = weapon == w,
                             accent = ElectricCyan,
                             onClick = { weapon = w },
@@ -662,7 +673,7 @@ private fun GameProfileEditorDialog(
 
                 // Headshot Feel
                 Text(
-                    text = localizedText(languageMode, "Headshot Feel", "হেডশট ফিল"),
+                    text = localizedText(languageMode, "Headshot Feel (Aim Fix)", "হেডশট ফিল (কোন সমস্যা ঠিক করবেন?)"),
                     style = MaterialTheme.typography.labelLarge,
                     color = TextPrimary
                 )
@@ -671,8 +682,17 @@ private fun GameProfileEditorDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     HeadshotFeel.entries.forEach { f ->
+                        val feelChipLabel = localizedText(
+                            languageMode,
+                            f.labelEn,
+                            when (f) {
+                                HeadshotFeel.STEADY -> "স্থির Steady"
+                                HeadshotFeel.PRO -> "প্রো Pro"
+                                HeadshotFeel.SNAP -> "দ্রুত Snap"
+                            }
+                        )
                         ProfileSelectChip(
-                            label = f.shortCode,
+                            label = feelChipLabel,
                             selected = feel == f,
                             accent = EmeraldSafe,
                             onClick = { feel = f },
@@ -680,6 +700,11 @@ private fun GameProfileEditorDialog(
                         )
                     }
                 }
+                Text(
+                    text = localizedText(languageMode, feel.explainEn, feel.explainBn),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = EmeraldSafe.copy(alpha = 0.92f)
+                )
 
                 // Sensi preset
                 Text(
@@ -692,8 +717,18 @@ private fun GameProfileEditorDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     SensiPreset.entries.forEach { p ->
+                        val presetChipLabel = localizedText(
+                            languageMode,
+                            p.shortCode,
+                            when (p) {
+                                SensiPreset.OFF -> "বন্ধ"
+                                SensiPreset.BALANCED -> "স্মুথ"
+                                SensiPreset.FAST_DRAG -> "ড্র্যাগ"
+                                SensiPreset.ULTRA_SENSI -> "প্রো+"
+                            }
+                        )
                         ProfileSelectChip(
-                            label = p.shortCode,
+                            label = presetChipLabel,
                             selected = preset == p,
                             accent = PlasmaPurple,
                             onClick = {

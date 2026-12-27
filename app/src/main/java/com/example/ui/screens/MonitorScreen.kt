@@ -110,6 +110,16 @@ fun MonitorScreen(
                 )
             }
 
+            if (boostHistory.isNotEmpty()) {
+                item {
+                    PostMatchReportCard(
+                        languageMode = languageMode,
+                        latestSession = boostHistory.first(),
+                        liveTelemetry = telemetry
+                    )
+                }
+            }
+
             // Choreographer App UI Frame Rate & Pacing
             item {
                 HudPanel(borderColor = ElectricCyan.copy(alpha = 0.6f), accentGlow = ElectricCyan) {

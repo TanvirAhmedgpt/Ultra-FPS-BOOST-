@@ -449,6 +449,7 @@ private fun UltraFpsNavHost(
                 onLaunchGame = { game -> viewModel.launchGame(context, game) },
                 selectedWeapon = settings.weaponClass,
                 selectedFeel = settings.headshotFeel,
+                manualDpiBoostPct = if (settings.sensiPreset == com.example.model.SensiPreset.OFF) 0 else settings.customSensiBoostPct,
                 onSelectWeapon = { viewModel.setWeaponClass(it) },
                 onSelectFeel = { viewModel.setHeadshotFeel(it) },
                 onActivateHeadshotMode = { viewModel.activateHeadshotProMode(context, it) },
@@ -494,6 +495,15 @@ private fun UltraFpsNavHost(
                         telemetry = telemetry,
                         currentSmallestWidthDp = sensiState.currentSmallestWidthDp,
                         manualDpiActivePct = if (settings.sensiPreset == com.example.model.SensiPreset.OFF) 0 else settings.customSensiBoostPct,
+                        languageMode = mode
+                    )
+                },
+                onRunLocalCalibrator = {
+                    aiViewModel.useLocalHardwareCalibrator(
+                        profile = profile,
+                        tier = adaptivePlan.tier,
+                        telemetry = telemetry,
+                        currentSmallestWidthDp = sensiState.currentSmallestWidthDp,
                         languageMode = mode
                     )
                 },
@@ -677,6 +687,7 @@ private fun UltraFpsNavHost(
                 ownerActionMessage = ownerActionMsg,
                 developerAiSuggestState = devAiSuggestState,
                 onAiSuggestForCustomer = { user -> aiViewModel.suggestForCustomer(user) },
+                onLocalDraftForCustomer = { user -> aiViewModel.useLocalDeveloperDraft(user) },
                 onResetDeveloperAiSuggest = { aiViewModel.resetDeveloperSuggestion() },
                 onClearOwnerActionMessage = { ownerAnalyticsViewModel.clearOwnerActionMessage() },
                 onSetUserBlocked = { targetUid, blocked, reason ->

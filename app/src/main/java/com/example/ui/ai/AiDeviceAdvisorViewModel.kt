@@ -65,10 +65,11 @@ data class AiDeviceRecommendation(
     val graphicsPreset: String,
     val summaryEn: String,
     val summaryBn: String,
-    val tips: List<String>
+    val tips: List<String>,
+    val isLocalFallback: Boolean = false
 ) {
     fun formatFreeFireSliders(): String = buildString {
-        appendLine("ULTRA FPS AI Setup (${recommendedWeapon.shortCode} • ${recommendedFeel.shortCode})")
+        appendLine("ULTRA FPS Setup (${recommendedWeapon.shortCode} • ${recommendedFeel.shortCode})")
         appendLine("General: $general | Red Dot: $redDot")
         appendLine("2x Scope: $scope2x | 4x Scope: $scope4x")
         appendLine("Sniper Scope: $sniperScope | Fire Button: $recommendedFireBtnPct%")
@@ -88,14 +89,15 @@ data class DeveloperAiSuggestion(
     val scope4x: Int,
     val sniperScope: Int,
     val graphicsPreset: String,
-    val messageForUser: String
+    val messageForUser: String,
+    val isLocalFallback: Boolean = false
 )
 
 sealed interface AiAdvisorUiState {
     data object Idle : AiAdvisorUiState
     data class Loading(val statusLabel: String) : AiAdvisorUiState
     data class Success(val recommendation: AiDeviceRecommendation) : AiAdvisorUiState
-    data class Error(val message: String) : AiAdvisorUiState
+    data class Error(val message: String, val isAppCheckError: Boolean = false) : AiAdvisorUiState
 }
 
 sealed interface AiCoachChatState {
@@ -287,13 +289,16 @@ class AiDeviceAdvisorViewModel : ViewModel() {
                 _advisorState.value = AiAdvisorUiState.Success(parsed)
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "AI device analysis timed out", e)
-                _advisorState.value = AiAdvisorUiState.Error("AI request timed out. Check internet and tap Retry.")
+                _advisorState.value = AiAdvisorUiState.Error(
+                    "AI রিকোয়েস্ট টাইম-আউট হয়েছে। ইন্টারনেট চেক করে আবার চেষ্টা করুন।"
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "AI device analysis failed", e)
                 _advisorState.value = AiAdvisorUiState.Error(
-                    friendlyErrorMessage(e)
+                    message = friendlyErrorMessage(e),
+                    isAppCheckError = isAppCheckFailure(e)
                 )
             }
         }
@@ -421,6 +426,139 @@ class AiDeviceAdvisorViewModel : ViewModel() {
         _developerSuggestState.value = DeveloperAiSuggestState.Idle
     }
 
+    /**
+     * Explicit honest local-hardware fallback (NEVER disguised as cloud AI).
+     * Uses real device RAM, Hz, smallestWidthDp, thermal & ping telemetry via WeaponSensiEngine.
+     */
+    fun useLocalHardwareCalibrator(
+        profile: DeviceProfile,
+        tier: DeviceTier,
+        telemetry: LiveTelemetry,
+        currentSmallestWidthDp: Int,
+        languageMode: LanguageMode
+    ) {
+        val plan = com.example.engine.WeaponSensiEngine.calculate(
+            profile = profile,
+            weaponClass = WeaponClass.ALL_ROUND,
+            feel = HeadshotFeel.PRO,
+            smallestWidthDp = currentSmallestWidthDp
+        )
+        val graphics = when {
+            telemetry.batteryTempCelsius >= 40f || tier == DeviceTier.LOW -> "Smooth + High FPS"
+            tier == DeviceTier.MID -> "Smooth / Standard + High FPS"
+            else -> "Standard / Ultra + Max FPS"
+        }
+        val tips = buildList {
+            if (telemetry.batteryTempCelsius >= 40f) {
+                add(
+                    if (languageMode == LanguageMode.ENGLISH)
+                        "Phone is warm (${telemetry.batteryTempCelsius}°C): unplug charger & use Smooth graphics."
+                    else
+                        "ফোন গরম (${telemetry.batteryTempCelsius}°C): চার্জ খুলে খেলুন ও Smooth গ্রাফিক্স দিন।"
+                )
+            } else {
+                add(
+                    if (languageMode == LanguageMode.ENGLISH)
+                        "Match Fire Button at ${plan.fireButtonSizePct}% and drag cleanly in a short J/I curve."
+                    else
+                        "ফায়ার বাটন ${plan.fireButtonSizePct}% রেখে ছোট J বা সোজা I-ড্র্যাগ করুন।"
+                )
+            }
+            if ((telemetry.networkPingMs ?: 0) >= 85) {
+                add(
+                    if (languageMode == LanguageMode.ENGLISH)
+                        "Ping is ${telemetry.networkPingMs}ms: pause background downloads before ranked matches."
+                    else
+                        "পিং ${telemetry.networkPingMs}ms: র‍্যাঙ্ক খেলার আগে ব্যাকগ্রাউন্ড ডাউনলোড বন্ধ রাখুন।"
+                )
+            } else {
+                add(
+                    if (languageMode == LanguageMode.ENGLISH)
+                        "Use Steady if shots fly over head, or Fast Snap if aim sticks to chest."
+                    else
+                        "গুলি মাথার উপর গেলে Steady, আর বুকে আটকালে Fast Snap সিলেক্ট করুন।"
+                )
+            }
+            add(
+                if (languageMode == LanguageMode.ENGLISH)
+                    "Keep Shizuku DPI at +${plan.recommendedBoostPct}% instead of extreme 2000+ DPI to stop shake."
+                else
+                    "অতিরিক্ত 2000+ DPI না দিয়ে আপনার ফোনের জন্য নিরাপদ +${plan.recommendedBoostPct}% DPI রাখুন।"
+            )
+        }
+        val gb = (profile.totalRamMb / 1024L).coerceAtLeast(1L)
+        val hz = profile.maxSupportedRefreshRateHz.toInt().coerceAtLeast(60)
+        _advisorState.value = AiAdvisorUiState.Success(
+            AiDeviceRecommendation(
+                deviceTierReason = "${profile.manufacturer} ${profile.model} • ${tier.labelBn} (${gb}GB RAM, ${hz}Hz, sw${currentSmallestWidthDp}dp)",
+                recommendedDpiBoostPct = plan.recommendedBoostPct,
+                recommendedWeapon = WeaponClass.ALL_ROUND,
+                recommendedFeel = HeadshotFeel.PRO,
+                recommendedFireBtnPct = plan.fireButtonSizePct,
+                general = plan.general,
+                redDot = plan.redDot,
+                scope2x = plan.scope2x,
+                scope4x = plan.scope4x,
+                sniperScope = plan.sniperScope,
+                graphicsPreset = graphics,
+                summaryEn = "Local Hardware Calibrator computed balanced BR All-Round sliders & +${plan.recommendedBoostPct}% DPI for your ${gb}GB / ${hz}Hz screen.",
+                summaryBn = "লোকাল হার্ডওয়্যার টিউনার আপনার ${gb}GB RAM ও ${hz}Hz স্ক্রিন (sw${currentSmallestWidthDp}dp) অনুযায়ী সেরা BR অল-রাউন্ড সেটিং ও +${plan.recommendedBoostPct}% DPI হিসাব করেছে।",
+                tips = tips,
+                isLocalFallback = true
+            )
+        )
+    }
+
+    fun useLocalDeveloperDraft(user: AppUserRecord) {
+        val hz = user.maxHz.coerceAtLeast(60).toFloat()
+        val ramMb = user.ramMb.coerceAtLeast(2048L)
+        val plan = com.example.engine.WeaponSensiEngine.calculate(
+            totalRamMb = ramMb,
+            maxRefreshHz = hz,
+            weaponClass = WeaponClass.ALL_ROUND,
+            feel = HeadshotFeel.PRO,
+            smallestWidthDp = 411
+        )
+        val graphics = when {
+            ramMb <= 4096L -> "Smooth + High FPS"
+            ramMb <= 6500L -> "Smooth / Standard + High FPS"
+            else -> "Ultra + Max FPS"
+        }
+        val gb = (ramMb / 1024L).coerceAtLeast(1L)
+        val msg = """
+হ্যালো! আপনার ${user.manufacturer} ${user.deviceModel} (${gb}GB RAM, ${hz.toInt()}Hz) ফোনের জন্য ডেভেলপারের পক্ষ থেকে সেরা ফ্রি ফায়ার সেটিং:
+
+১) ULTRA FPS অ্যাপে:
+• Mode: BR ALL-ROUND (সব গান) | Feel: Pro Lock (প্রো লক)
+• Shizuku DPI Boost: +${plan.recommendedBoostPct}% (সেফ রেঞ্জ)
+
+২) ফ্রি ফায়ার গেমে (Settings → Sensitivity):
+• General: ${plan.general} | Red Dot: ${plan.redDot}
+• 2x Scope: ${plan.scope2x} | 4x Scope: ${plan.scope4x} | AWM: ${plan.sniperScope}
+• Fire Button Size: ${plan.fireButtonSizePct}% | Graphics: $graphics
+
+ব্যবহারবিধি: ফায়ার বাটন ${plan.fireButtonSizePct}% রেখে বুক বরাবর এম করে হালকা উপরে J-ড্র্যাগ করুন। মাথার উপর দিয়ে গুলি গেলে অ্যাপে Steady দিন, আর বুকে আটকালে Fast Snap দিন। ভালো খেলুন! — Tanvir (Developer)
+        """.trim().take(1480)
+
+        _developerSuggestState.value = DeveloperAiSuggestState.Success(
+            DeveloperAiSuggestion(
+                developerBriefBn = "লোকাল হার্ডওয়্যার টিউনার (${user.deviceModel} • ${gb}GB/${hz.toInt()}Hz) থেকে পূর্ণাঙ্গ বাংলা মেসেজ তৈরি করা হয়েছে—রিভিউ করে ১-ট্যাপে পাঠান।",
+                weaponClass = WeaponClass.ALL_ROUND,
+                headshotFeel = HeadshotFeel.PRO,
+                dpiBoostPct = plan.recommendedBoostPct,
+                fireButtonPct = plan.fireButtonSizePct,
+                general = plan.general,
+                redDot = plan.redDot,
+                scope2x = plan.scope2x,
+                scope4x = plan.scope4x,
+                sniperScope = plan.sniperScope,
+                graphicsPreset = graphics,
+                messageForUser = msg,
+                isLocalFallback = true
+            )
+        )
+    }
+
     private fun parseDeviceRecommendation(rawJson: String): AiDeviceRecommendation {
         val obj = JSONObject(rawJson)
         val weapon = runCatching { WeaponClass.valueOf(obj.optString("recommendedWeapon")) }
@@ -512,8 +650,17 @@ class AiDeviceAdvisorViewModel : ViewModel() {
         return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback) }
     }
 
+    private fun isAppCheckFailure(e: Exception): Boolean {
+        val m = (e.message.orEmpty() + " " + e.cause?.message.orEmpty()).lowercase()
+        return "app check" in m || "token is invalid" in m || "attestation" in m ||
+            ("403" in m && "firebase" in m)
+    }
+
     private fun friendlyErrorMessage(e: Exception): String {
+        if (isAppCheckFailure(e)) {
+            return "Firebase App Check ভেরিফিকেশন সম্পন্ন হয়নি (Token Invalid)। ফোনে ইন্টারনেট, তারিখ/সময় (Auto Date/Time) ও Google Play Services ঠিক আছে কিনা দেখুন — অথবা নিচের 'লোকাল ডিভাইস টিউনার' বাটনে ট্যাপ করে তাৎক্ষণিক ফোনের সঠিক সেটিংস নিয়ে নিন।"
+        }
         val raw = e.localizedMessage ?: e.message.orEmpty()
-        return if (raw.isNotBlank()) raw else "Unable to reach AI service. Check internet & retry."
+        return if (raw.isNotBlank()) raw else "AI সার্ভারে কানেক্ট করা যাচ্ছে না। ইন্টারনেট চেক করে আবার চেষ্টা করুন।"
     }
 }

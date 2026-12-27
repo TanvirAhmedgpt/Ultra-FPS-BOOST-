@@ -341,6 +341,12 @@ fun SettingsScreen(
                             },
                             tint = AmberWarm
                         )
+                        DeviceInfoRow(
+                            icon = Icons.Rounded.Security,
+                            label = localizedText(mode, "AI App Check Provider", "AI ভেরিফিকেশন মোড"),
+                            value = com.example.engine.AppCheckDiagnostics.activeProviderName,
+                            tint = ElectricCyan
+                        )
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
