@@ -11,14 +11,15 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.example.UltraFpsApp
 import com.example.engine.UpdateChecker
-import com.example.engine.UpdateNotificationHelper
+import com.example.engine.UpdateReminderScheduler
 import com.example.model.UpdateCheckState
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
 /**
- * Periodic background worker that checks GitHub Releases even when ULTRA FPS is closed,
- * posting a high-priority system notification whenever a newer verified version exists.
+ * Periodic background worker that checks GitHub Releases every 1 hour even when ULTRA FPS is closed,
+ * kicking off the persistent escalating AlarmManager reminder chain (5m -> 10m -> 30m -> 1h -> 5h)
+ * whenever a newer verified version exists, and cancelling it once updated.
  */
 class UpdateCheckWorker(
     appContext: Context,
@@ -34,15 +35,18 @@ class UpdateCheckWorker(
             return Result.success()
         }
 
+        val gameActive = FloatingAssistantService.detectedActiveGame.value != null
         return when (val result = UpdateChecker.checkForUpdates(url)) {
             is UpdateCheckState.UpdateAvailable -> {
-                if (settings.lastNotifiedUpdateVersion < result.manifest.versionCode) {
-                    UpdateNotificationHelper.postUpdateAvailableNotification(applicationContext, result.manifest)
-                    prefs.setLastNotifiedUpdateVersion(result.manifest.versionCode)
-                }
+                UpdateReminderScheduler.onUpdateDetected(
+                    context = applicationContext,
+                    manifest = result.manifest,
+                    isGameActive = gameActive
+                )
                 Result.success()
             }
             is UpdateCheckState.UpToDate -> {
+                UpdateReminderScheduler.clearAndCancel(applicationContext)
                 Result.success()
             }
             is UpdateCheckState.Error -> {
@@ -59,13 +63,13 @@ class UpdateCheckWorker(
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
-            val request = PeriodicWorkRequestBuilder<UpdateCheckWorker>(6, TimeUnit.HOURS)
+            val request = PeriodicWorkRequestBuilder<UpdateCheckWorker>(1, TimeUnit.HOURS)
                 .setConstraints(constraints)
                 .build()
             runCatching {
                 WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                     PERIODIC_WORK_NAME,
-                    ExistingPeriodicWorkPolicy.KEEP,
+                    ExistingPeriodicWorkPolicy.UPDATE,
                     request
                 )
             }

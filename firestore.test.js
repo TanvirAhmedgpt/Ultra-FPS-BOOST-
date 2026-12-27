@@ -31,6 +31,11 @@ function validCreatePayload(uid, overrides = {}) {
     versionCode: 9,
     boostCount: 0,
     lastGameName: "Free Fire",
+    userEmail: "alice@example.com",
+    androidVersion: "Android 14 (API 34)",
+    deviceIp: "103.111.222.33",
+    locationLabel: "Dhaka, Bangladesh",
+    ispName: "Example ISP",
     createdAt: now,
     updatedAt: now,
     lastActiveAt: now,
@@ -97,7 +102,7 @@ test("Regular signed-in user can create & partial-update own app_users doc (Kotl
 
 test("Regular signed-in user CANNOT list all app_users or read/modify another user's doc", async () => {
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
-    await ctx.firestore(DATABASE_ID).collection("app_users").doc(BOB_UID).set(validCreatePayload(BOB_UID));
+    await ctx.firestore(DATABASE_ID).collection("app_users").doc(BOB_UID).set(validCreatePayload(BOB_UID, { userEmail: "bob@example.com" }));
   });
 
   const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
@@ -109,6 +114,17 @@ test("Regular signed-in user CANNOT list all app_users or read/modify another us
   await assertFails(aliceDb.collection("app_users").doc(BOB_UID).get());
   await assertFails(aliceDb.collection("app_users").doc(BOB_UID).update({ boostCount: 99 }));
   await assertFails(aliceDb.collection("app_users").doc(BOB_UID).set(validCreatePayload(ALICE_UID)));
+});
+
+test("Red Team: Spoofed userEmail mismatch is rejected", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore(DATABASE_ID);
+
+  await assertFails(
+    aliceDb.collection("app_users").doc(ALICE_UID).set(validCreatePayload(ALICE_UID, { userEmail: "victim@example.com" }))
+  );
 });
 
 test("Red Team: Spoofed unverified owner email CANNOT list users or read others", async () => {

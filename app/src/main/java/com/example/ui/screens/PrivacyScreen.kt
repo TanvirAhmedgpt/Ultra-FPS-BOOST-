@@ -47,8 +47,8 @@ fun PrivacyScreen(
         ) {
             item {
                 PolicySection(
-                    title = "1. Account & Non-PII Telemetry • অ্যাকাউন্ট ও প্রাইভেসি",
-                    body = "ULTRA FPS uses Google Sign-In solely to authenticate your app session and sync non-personal hardware/usage stats (device model, RAM, max refresh rate, app version, and boost count) to Google Cloud Firestore so the developer can improve device compatibility. We never collect or sell contacts, photos, messages, microphone audio, location, or files, and other users can never view your device record."
+                    title = "1. Account, Device & IP Telemetry • অ্যাকাউন্ট ও প্রাইভেসি",
+                    body = "ULTRA FPS uses Google Sign-In solely to authenticate your app session and sync your signed-in Google email, device hardware info (model, manufacturer, Android version, RAM, max refresh rate), app version, boost count, and IP-based approximate city/country & ISP (never GPS location) to Google Cloud Firestore strictly so the app owner can monitor compatibility and support users. We never collect or sell contacts, photos, messages, microphone audio, GPS coordinates, or files, and other users can never view your record."
                 )
             }
             item {

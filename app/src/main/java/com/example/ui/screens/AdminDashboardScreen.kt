@@ -72,8 +72,16 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VoidBlack
 import java.util.Locale
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import com.example.data.remote.AnalyticsUiState
 import com.example.data.remote.OWNER_EMAIL
 import com.example.data.remote.OwnerAnalyticsSummary
@@ -265,51 +273,119 @@ fun AdminDashboardScreen(
                                         color = TextSecondary
                                     )
                                     Spacer(modifier = Modifier.height(6.dp))
-                                    summary.recentUsers.take(15).forEach { rec ->
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 4.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Icon(
-                                                    Icons.Rounded.PhoneAndroid,
-                                                    contentDescription = null,
-                                                    tint = ElectricCyan,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Column {
-                                                    Text(
-                                                        text = "${rec.manufacturer} ${rec.deviceModel}",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = TextPrimary,
-                                                        fontWeight = FontWeight.SemiBold
-                                                    )
-                                                    Text(
-                                                        text = "${rec.deviceTier} • ${rec.ramMb / 1024}GB • ${rec.maxHz}Hz • v${rec.appVersion} • ${rec.lastGameName.ifBlank { "ULTRA FPS" }}",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = TextSecondary
-                                                    )
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        summary.recentUsers.take(25).forEach { rec ->
+                                            val emailText = rec.userEmail.ifBlank { "Email not synced yet" }
+                                            val androidText = rec.androidVersion.ifBlank { "Android" }
+                                            val ipText = rec.deviceIp.ifBlank { "Offline / pending" }
+                                            val locText = buildString {
+                                                append(rec.locationLabel.ifBlank { "Unknown" })
+                                                if (rec.ispName.isNotBlank()) {
+                                                    append(" • ")
+                                                    append(rec.ispName)
                                                 }
                                             }
-                                            Column(horizontalAlignment = Alignment.End) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(VoidBlack.copy(alpha = 0.45f))
+                                                    .border(1.dp, HudBorder.copy(alpha = 0.8f), RoundedCornerShape(12.dp))
+                                                    .padding(10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                        modifier = Modifier.weight(1f)
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Rounded.PhoneAndroid,
+                                                            contentDescription = null,
+                                                            tint = ElectricCyan,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                        Text(
+                                                            text = "${rec.manufacturer} ${rec.deviceModel}".trim(),
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = TextPrimary,
+                                                            fontWeight = FontWeight.Bold,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = "${rec.boostCount} boosts • ${formatRelativeTime(rec.lastActiveEpochMs())}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = EmeraldSafe,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                }
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Icon(
+                                                        Icons.Rounded.Email,
+                                                        contentDescription = null,
+                                                        tint = PlasmaPurple,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Text(
+                                                        text = emailText,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = TextPrimary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
                                                 Text(
-                                                    text = "${rec.boostCount} boosts",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = EmeraldSafe,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                                Text(
-                                                    text = formatRelativeTime(rec.lastActiveEpochMs()),
+                                                    text = "${rec.deviceTier} • $androidText • ${rec.ramMb / 1024}GB • ${rec.maxHz}Hz • v${rec.appVersion} • ${rec.lastGameName.ifBlank { "ULTRA FPS" }}",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = TextSecondary
                                                 )
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Icon(
+                                                        Icons.Rounded.Public,
+                                                        contentDescription = null,
+                                                        tint = ElectricCyan,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Text(
+                                                        text = "IP: $ipText",
+                                                        fontFamily = JetBrainsMonoFamily,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = ElectricCyan,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Icon(
+                                                        Icons.Rounded.LocationOn,
+                                                        contentDescription = null,
+                                                        tint = AmberWarm,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Text(
+                                                        text = locText,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = AmberWarm,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
                                             }
                                         }
                                     }

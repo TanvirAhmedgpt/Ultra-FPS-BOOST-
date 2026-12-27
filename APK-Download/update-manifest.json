@@ -1,11 +1,11 @@
 {
   "packageName": "com.aistudio.ultrafps.tnaqvx",
-  "versionCode": 13,
-  "versionName": "2.2.0",
-  "apkUrl": "https://github.com/TanvirAhmedgpt/Ultra-FPS-BOOST-/releases/download/v2.2.0/ULTRA-FPS-v2.2.0-debug.apk",
-  "sha256": "1cc7e3b9415a9f1bc30c04f43eae1469a7e823e17866be71b901b37811b6d489",
-  "releaseNotes": "v2.2.0: Mandatory Shizuku launch popup (Play Store / GitHub APK / Allow / Visual Guide), completely redesigned 5-step Visual Setup Guide with Double AWM quick-switch guide & troubleshooting FAQ, 4 separate weapon buttons in Floating HUD (1-TAP | SMG | AR | AWM) using Free Fire OB46-OB50+ 0-200 scale, dedicated AWM Sniper mode, and draggable/lockable Fire-Button Calibrator overlay with size controls.",
+  "versionCode": 15,
+  "versionName": "2.4.0",
+  "apkUrl": "https://github.com/TanvirAhmedgpt/Ultra-FPS-BOOST-/releases/download/v2.4.0/ULTRA-FPS-v2.4.0-debug.apk",
+  "sha256": "3a6e705991d4d52590aa2021a40402b550449354f068be24d6377a784d26429a",
+  "releaseNotes": "v2.4.0: Persistent escalating update reminders (instant alert + 5m -> 10m -> 30m -> 1h -> 5h cycle until installed, with In-Game Quiet Guard & Test Reminder button), flagship matte carbon-obsidian UI overhaul with 1px specular glass rims and calibrated tachometer Boost Reactor dial + haptic feedback, and studio-synthesized multi-harmonic audio engine.",
   "mandatory": true,
-  "minSupportedVersion": 13,
+  "minSupportedVersion": 15,
   "releaseDate": "2026-12-27"
 }

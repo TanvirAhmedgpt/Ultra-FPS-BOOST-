@@ -68,6 +68,7 @@ fun BoostScreen(
     onResetSensiDpi: () -> Unit,
     onConnectShizuku: () -> Unit,
     onSelectWeapon: (com.example.model.WeaponClass) -> Unit = {},
+    onSelectFeel: (com.example.model.HeadshotFeel) -> Unit = {},
     onActivateHeadshotMode: (com.example.model.WeaponClass) -> Unit = {},
     onOpenSetupGuide: () -> Unit,
     onOpenDeveloper: () -> Unit = {},
@@ -146,7 +147,9 @@ fun BoostScreen(
                     languageMode = languageMode,
                     deviceProfile = deviceProfile,
                     selectedWeapon = settings.weaponClass,
+                    selectedFeel = settings.headshotFeel,
                     onSelectWeapon = onSelectWeapon,
+                    onSelectFeel = onSelectFeel,
                     onActivateHeadshotMode = onActivateHeadshotMode
                 )
             }

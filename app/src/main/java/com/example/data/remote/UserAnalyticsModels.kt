@@ -23,6 +23,11 @@ data class AppUserRecord(
     val versionCode: Int = 1,
     val boostCount: Long = 0L,
     val lastGameName: String = "",
+    val userEmail: String = "",
+    val androidVersion: String = "",
+    val deviceIp: String = "",
+    val locationLabel: String = "",
+    val ispName: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
     @ServerTimestamp val lastActiveAt: Timestamp? = null

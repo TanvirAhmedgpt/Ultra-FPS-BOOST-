@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.engine.WeaponSensiEngine
 import com.example.model.DeviceProfile
+import com.example.model.HeadshotFeel
 import com.example.model.LanguageMode
 import com.example.model.WeaponClass
 import com.example.ui.theme.AmberWarm
@@ -57,10 +58,12 @@ fun HeadshotProLabCard(
     selectedWeapon: WeaponClass,
     onSelectWeapon: (WeaponClass) -> Unit,
     onActivateHeadshotMode: (WeaponClass) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectedFeel: HeadshotFeel = HeadshotFeel.PRO,
+    onSelectFeel: (HeadshotFeel) -> Unit = {}
 ) {
-    val plan = remember(deviceProfile.totalRamMb, deviceProfile.maxSupportedRefreshRateHz, selectedWeapon) {
-        WeaponSensiEngine.calculate(deviceProfile, selectedWeapon)
+    val plan = remember(deviceProfile.totalRamMb, deviceProfile.maxSupportedRefreshRateHz, selectedWeapon, selectedFeel) {
+        WeaponSensiEngine.calculate(deviceProfile, selectedWeapon, selectedFeel)
     }
 
     HudPanel(
@@ -155,6 +158,63 @@ fun HeadshotProLabCard(
             style = MaterialTheme.typography.labelSmall,
             color = AmberWarm
         )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // 3-Way Headshot Feel Tuner (Fix Over-Flick vs Chest-Lock in 1 tap)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = localizedText(languageMode, "HEADSHOT FEEL TUNER", "হেডশট টিউনার"),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = ElectricCyan
+            )
+            Text(
+                text = localizedText(languageMode, selectedFeel.hintEn, selectedFeel.hintBn),
+                style = MaterialTheme.typography.labelSmall,
+                color = EmeraldSafe,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            HeadshotFeel.entries.forEach { feel ->
+                val isSelected = selectedFeel == feel
+                val feelColor = when (feel) {
+                    HeadshotFeel.STEADY -> AmberWarm
+                    HeadshotFeel.PRO -> EmeraldSafe
+                    HeadshotFeel.SNAP -> ElectricCyan
+                }
+                OutlinedButton(
+                    onClick = { onSelectFeel(feel) },
+                    border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, if (isSelected) feelColor else HudBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (isSelected) feelColor.copy(alpha = 0.22f) else VoidBlack.copy(alpha = 0.4f),
+                        contentColor = if (isSelected) feelColor else TextSecondary
+                    ),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("headshot_feel_${feel.name.lowercase()}")
+                ) {
+                    Text(
+                        text = localizedText(languageMode, feel.labelEn.uppercase(), feel.labelBn),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
 
         Spacer(modifier = Modifier.height(8.dp))
 

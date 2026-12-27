@@ -247,6 +247,44 @@ enum class WeaponClass(
     }
 }
 
+enum class HeadshotFeel(
+    val shortCode: String,
+    val labelEn: String,
+    val labelBn: String,
+    val sliderDelta: Int,
+    val boostDeltaPct: Int,
+    val hintEn: String,
+    val hintBn: String
+) {
+    STEADY(
+        shortCode = "STEADY",
+        labelEn = "Steady",
+        labelBn = "স্থির",
+        sliderDelta = -5,
+        boostDeltaPct = -1,
+        hintEn = "Use if aim flies OVER head",
+        hintBn = "গুলি মাথার উপর দিয়ে গেলে"
+    ),
+    PRO(
+        shortCode = "PRO",
+        labelEn = "Pro Lock",
+        labelBn = "প্রো লক",
+        sliderDelta = 0,
+        boostDeltaPct = 0,
+        hintEn = "Balanced crisp headshot tune",
+        hintBn = "সেরা ব্যালেন্সড হেডশট"
+    ),
+    SNAP(
+        shortCode = "SNAP",
+        labelEn = "Fast Snap",
+        labelBn = "ফাস্ট স্ন্যাপ",
+        sliderDelta = 5,
+        boostDeltaPct = 2,
+        hintEn = "Use if aim sticks on CHEST",
+        hintBn = "গুলি বুকে আটকে গেলে"
+    )
+}
+
 data class FreeFireHeadshotPlan(
     val weaponClass: WeaponClass,
     val general: Int,
@@ -337,6 +375,34 @@ sealed interface UpdateCheckState {
         val verifiedSha256: String
     ) : UpdateCheckState
     data class Error(val messageEn: String, val messageBn: String) : UpdateCheckState
+}
+
+enum class UpdateReminderCadence(
+    val shortCode: String,
+    val labelEn: String,
+    val labelBn: String
+) {
+    ESCALATING("SMART", "Smart (5m→5h)", "স্মার্ট (৫মি→৫ঘঃ)"),
+    EVERY_5M("5M", "Every 5 min", "প্রতি ৫ মিনিটে"),
+    EVERY_10M("10M", "Every 10 min", "প্রতি ১০ মিনিটে"),
+    EVERY_30M("30M", "Every 30 min", "প্রতি ৩০ মিনিটে"),
+    EVERY_1H("1H", "Every 1 hour", "প্রতি ১ ঘণ্টায়"),
+    EVERY_5H("5H", "Every 5 hours", "প্রতি ৫ ঘণ্টায়");
+
+    fun nextDelayMinutes(step: Int): Long = when (this) {
+        ESCALATING -> when (step) {
+            0 -> 5L
+            1 -> 10L
+            2 -> 30L
+            3 -> 60L
+            else -> 300L
+        }
+        EVERY_5M -> 5L
+        EVERY_10M -> 10L
+        EVERY_30M -> 30L
+        EVERY_1H -> 60L
+        EVERY_5H -> 300L
+    }
 }
 
 object ReleaseConfig {

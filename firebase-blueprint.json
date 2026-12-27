@@ -46,6 +46,26 @@
           "type": "string",
           "description": "Most recent prioritized game profile detected (e.g. Free Fire)."
         },
+        "userEmail": {
+          "type": "string",
+          "description": "Signed-in Google account email (matched against auth token email; visible only to owner)."
+        },
+        "androidVersion": {
+          "type": "string",
+          "description": "Android OS release & API level (e.g. Android 14 (API 34))."
+        },
+        "deviceIp": {
+          "type": "string",
+          "description": "Public IP address resolved via HTTPS (or local IP / Offline)."
+        },
+        "locationLabel": {
+          "type": "string",
+          "description": "Approximate IP-based city and country (no GPS permission required)."
+        },
+        "ispName": {
+          "type": "string",
+          "description": "Approximate network ISP label resolved from IP."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",

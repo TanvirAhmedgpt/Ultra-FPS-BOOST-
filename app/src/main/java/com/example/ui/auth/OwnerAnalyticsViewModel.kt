@@ -7,12 +7,16 @@ import com.example.data.remote.AppUserRecord
 import com.example.data.remote.OWNER_EMAIL
 import com.example.data.remote.OwnerAnalyticsSummary
 import com.example.data.remote.UserAnalyticsRepository
+import com.example.engine.DeviceNetworkInfo
+import com.example.engine.DeviceNetworkInfoProvider
 import com.example.model.DeviceProfile
 import com.example.model.DeviceTier
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -28,6 +32,13 @@ class OwnerAnalyticsViewModel(
 
     val isVerifiedOwner: Boolean =
         isEmailVerified && currentUserEmail.equals(OWNER_EMAIL, ignoreCase = true)
+
+    private val _currentDeviceNetwork = MutableStateFlow(DeviceNetworkInfo())
+    val currentDeviceNetwork: StateFlow<DeviceNetworkInfo> = _currentDeviceNetwork.asStateFlow()
+
+    init {
+        refreshDeviceNetwork(forceRefresh = false)
+    }
 
     val ownerAnalyticsState: StateFlow<AnalyticsUiState<OwnerAnalyticsSummary>> =
         if (!isVerifiedOwner) {
@@ -62,6 +73,12 @@ class OwnerAnalyticsViewModel(
                 )
         }
 
+    fun refreshDeviceNetwork(forceRefresh: Boolean = true) {
+        viewModelScope.launch {
+            _currentDeviceNetwork.value = DeviceNetworkInfoProvider.fetch(forceRefresh = forceRefresh)
+        }
+    }
+
     fun syncPresence(
         profile: DeviceProfile,
         tier: DeviceTier,
@@ -69,10 +86,13 @@ class OwnerAnalyticsViewModel(
     ) {
         if (currentUserId.isBlank()) return
         viewModelScope.launch {
+            val networkInfo = DeviceNetworkInfoProvider.fetch(forceRefresh = false)
+            _currentDeviceNetwork.value = networkInfo
             repository.recordPresence(
                 profile = profile,
                 tier = tier,
-                lastGameName = lastGameName
+                lastGameName = lastGameName,
+                networkInfo = networkInfo
             )
         }
     }
@@ -84,10 +104,13 @@ class OwnerAnalyticsViewModel(
     ) {
         if (currentUserId.isBlank()) return
         viewModelScope.launch {
+            val networkInfo = DeviceNetworkInfoProvider.fetch(forceRefresh = false)
+            _currentDeviceNetwork.value = networkInfo
             repository.recordBoostActivation(
                 profile = profile,
                 tier = tier,
-                gameName = gameName
+                gameName = gameName,
+                networkInfo = networkInfo
             )
         }
     }

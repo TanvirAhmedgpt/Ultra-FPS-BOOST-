@@ -11,9 +11,11 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.CrosshairColor
 import com.example.model.CrosshairStyle
+import com.example.model.HeadshotFeel
 import com.example.model.LanguageMode
 import com.example.model.ReleaseConfig
 import com.example.model.SensiPreset
+import com.example.model.UpdateReminderCadence
 import com.example.model.WeaponClass
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -55,7 +57,15 @@ data class UserSettings(
     val fireGuideX: Int = -1,
     val fireGuideY: Int = -1,
     val fireGuideLocked: Boolean = false,
-    val fireGuideScalePct: Int = 44
+    val fireGuideScalePct: Int = 44,
+    val headshotFeel: HeadshotFeel = HeadshotFeel.PRO,
+    val updateReminderCadence: UpdateReminderCadence = UpdateReminderCadence.ESCALATING,
+    val updateReminderGameQuiet: Boolean = true,
+    val pendingUpdateVersionCode: Int = 0,
+    val pendingUpdateVersionName: String = "",
+    val pendingUpdateNotes: String = "",
+    val pendingUpdateReminderStep: Int = 0,
+    val pendingUpdateNextFireMs: Long = 0L
 )
 
 class AppPreferencesRepository(private val context: Context) {
@@ -96,6 +106,14 @@ class AppPreferencesRepository(private val context: Context) {
         val FIRE_GUIDE_Y = intPreferencesKey("fire_guide_y")
         val FIRE_GUIDE_LOCKED = booleanPreferencesKey("fire_guide_locked")
         val FIRE_GUIDE_SCALE_PCT = intPreferencesKey("fire_guide_scale_pct")
+        val HEADSHOT_FEEL = stringPreferencesKey("headshot_feel")
+        val UPDATE_REMINDER_CADENCE = stringPreferencesKey("update_reminder_cadence")
+        val UPDATE_REMINDER_GAME_QUIET = booleanPreferencesKey("update_reminder_game_quiet")
+        val PENDING_UPDATE_VER_CODE = intPreferencesKey("pending_update_ver_code")
+        val PENDING_UPDATE_VER_NAME = stringPreferencesKey("pending_update_ver_name")
+        val PENDING_UPDATE_NOTES = stringPreferencesKey("pending_update_notes")
+        val PENDING_UPDATE_STEP = intPreferencesKey("pending_update_step")
+        val PENDING_UPDATE_NEXT_FIRE_MS = longPreferencesKey("pending_update_next_fire_ms")
     }
 
     val settingsFlow: Flow<UserSettings> = context.ultraFpsDataStore.data.map { prefs ->
@@ -110,6 +128,10 @@ class AppPreferencesRepository(private val context: Context) {
         val sensiPreset = runCatching { SensiPreset.valueOf(sensiName) }.getOrDefault(SensiPreset.BALANCED)
         val weaponName = prefs[Keys.WEAPON_CLASS] ?: WeaponClass.ONE_TAP.name
         val weaponClass = runCatching { WeaponClass.valueOf(weaponName) }.getOrDefault(WeaponClass.ONE_TAP)
+        val feelName = prefs[Keys.HEADSHOT_FEEL] ?: HeadshotFeel.PRO.name
+        val headshotFeel = runCatching { HeadshotFeel.valueOf(feelName) }.getOrDefault(HeadshotFeel.PRO)
+        val cadenceName = prefs[Keys.UPDATE_REMINDER_CADENCE] ?: UpdateReminderCadence.ESCALATING.name
+        val reminderCadence = runCatching { UpdateReminderCadence.valueOf(cadenceName) }.getOrDefault(UpdateReminderCadence.ESCALATING)
         UserSettings(
             languageMode = lang,
             uiSoundsEnabled = prefs[Keys.UI_SOUNDS] ?: true,
@@ -145,7 +167,15 @@ class AppPreferencesRepository(private val context: Context) {
             fireGuideX = prefs[Keys.FIRE_GUIDE_X] ?: -1,
             fireGuideY = prefs[Keys.FIRE_GUIDE_Y] ?: -1,
             fireGuideLocked = prefs[Keys.FIRE_GUIDE_LOCKED] ?: false,
-            fireGuideScalePct = (prefs[Keys.FIRE_GUIDE_SCALE_PCT] ?: 44).coerceIn(35, 65)
+            fireGuideScalePct = (prefs[Keys.FIRE_GUIDE_SCALE_PCT] ?: 44).coerceIn(35, 65),
+            headshotFeel = headshotFeel,
+            updateReminderCadence = reminderCadence,
+            updateReminderGameQuiet = prefs[Keys.UPDATE_REMINDER_GAME_QUIET] ?: true,
+            pendingUpdateVersionCode = prefs[Keys.PENDING_UPDATE_VER_CODE] ?: 0,
+            pendingUpdateVersionName = prefs[Keys.PENDING_UPDATE_VER_NAME].orEmpty(),
+            pendingUpdateNotes = prefs[Keys.PENDING_UPDATE_NOTES].orEmpty(),
+            pendingUpdateReminderStep = (prefs[Keys.PENDING_UPDATE_STEP] ?: 0).coerceAtLeast(0),
+            pendingUpdateNextFireMs = prefs[Keys.PENDING_UPDATE_NEXT_FIRE_MS] ?: 0L
         )
     }
 
@@ -296,5 +326,43 @@ class AppPreferencesRepository(private val context: Context) {
 
     suspend fun setFireGuideScalePct(scalePct: Int) {
         context.ultraFpsDataStore.edit { it[Keys.FIRE_GUIDE_SCALE_PCT] = scalePct.coerceIn(35, 65) }
+    }
+
+    suspend fun setHeadshotFeel(feel: HeadshotFeel) {
+        context.ultraFpsDataStore.edit { it[Keys.HEADSHOT_FEEL] = feel.name }
+    }
+
+    suspend fun setUpdateReminderCadence(cadence: UpdateReminderCadence) {
+        context.ultraFpsDataStore.edit { it[Keys.UPDATE_REMINDER_CADENCE] = cadence.name }
+    }
+
+    suspend fun setUpdateReminderGameQuiet(enabled: Boolean) {
+        context.ultraFpsDataStore.edit { it[Keys.UPDATE_REMINDER_GAME_QUIET] = enabled }
+    }
+
+    suspend fun savePendingUpdate(versionCode: Int, versionName: String, notes: String, resetStep: Boolean) {
+        context.ultraFpsDataStore.edit {
+            it[Keys.PENDING_UPDATE_VER_CODE] = versionCode
+            it[Keys.PENDING_UPDATE_VER_NAME] = versionName
+            it[Keys.PENDING_UPDATE_NOTES] = notes
+            if (resetStep) it[Keys.PENDING_UPDATE_STEP] = 0
+        }
+    }
+
+    suspend fun advanceUpdateReminder(nextStep: Int, nextFireMs: Long) {
+        context.ultraFpsDataStore.edit {
+            it[Keys.PENDING_UPDATE_STEP] = nextStep.coerceAtLeast(0)
+            it[Keys.PENDING_UPDATE_NEXT_FIRE_MS] = nextFireMs
+        }
+    }
+
+    suspend fun clearPendingUpdate() {
+        context.ultraFpsDataStore.edit {
+            it[Keys.PENDING_UPDATE_VER_CODE] = 0
+            it[Keys.PENDING_UPDATE_VER_NAME] = ""
+            it[Keys.PENDING_UPDATE_NOTES] = ""
+            it[Keys.PENDING_UPDATE_STEP] = 0
+            it[Keys.PENDING_UPDATE_NEXT_FIRE_MS] = 0L
+        }
     }
 }

@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.ultrafps.tnaqvx"
     minSdk = 24
     targetSdk = 37
-    versionCode = 13
-    versionName = "2.2.0"
+    versionCode = 15
+    versionName = "2.4.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

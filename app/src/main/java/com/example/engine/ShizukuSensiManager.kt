@@ -271,8 +271,10 @@ class ShizukuSensiManager(private val context: Context) {
                     currentDm.densityDpi.coerceIn(SensiMath.MIN_SAFE_DENSITY_DPI, SensiMath.MAX_SAFE_DENSITY_DPI)
                 )
 
-                // Save pre-boost state only once before applying
-                if (!backupPrefs.getBoolean(KEY_BACKUP_ACTIVE, false)) {
+                // Capture isFirstApplication BEFORE persisting backup flag!
+                // (Previously reading after putBoolean made it always false, preventing Game Mode boost.)
+                val isFirstApplication = !backupPrefs.getBoolean(KEY_BACKUP_ACTIVE, false)
+                if (isFirstApplication) {
                     val prevPointer = service.runCommand("settings get system pointer_speed").trim().toIntOrNull() ?: 0
                     val prevTouch = service.runCommand("settings get secure long_press_timeout").trim().toIntOrNull() ?: 400
                     backupPrefs.edit()
@@ -280,15 +282,19 @@ class ShizukuSensiManager(private val context: Context) {
                         .putInt(KEY_BACKUP_OVERRIDE_DPI, overrideDpi ?: -1)
                         .putInt(KEY_BACKUP_POINTER, prevPointer.coerceIn(-7, 7))
                         .putInt(KEY_BACKUP_TOUCH_DELAY, prevTouch.coerceIn(150, 1500))
-                        .apply()
+                        .commit()
                 }
 
                 val boostPct = (customBoostPct ?: preset.defaultBoostPct).coerceIn(0, SensiMath.MAX_BOOST_PERCENT)
                 if (boostPct == 0) {
                     return@withLock restoreOriginalSystemSensi()
                 }
-                val isFirstApplication = !backupPrefs.getBoolean(KEY_BACKUP_ACTIVE, false)
-                val baseForCalc = if (isFirstApplication) (overrideDpi ?: physicalDpi) else _state.value.baseDensityDpi
+                val savedOverrideBeforeBoost = backupPrefs.getInt(KEY_BACKUP_OVERRIDE_DPI, -1)
+                val baseForCalc = when {
+                    isFirstApplication -> overrideDpi ?: physicalDpi
+                    savedOverrideBeforeBoost > 0 -> savedOverrideBeforeBoost
+                    else -> physicalDpi
+                }
                 val targetDensity = SensiMath.computeSafeGamingDensity(baseForCalc, boostPct)
 
                 // Idempotent guard: NEVER re-issue `wm density` if already applied at exact targetDensity

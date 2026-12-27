@@ -98,6 +98,7 @@ class FloatingAssistantService : Service() {
     private var fireZoneGuideParams: WindowManager.LayoutParams? = null
     private var fireZoneGuideLastLocked: Boolean? = null
     private var weaponClass: com.example.model.WeaponClass = com.example.model.WeaponClass.ONE_TAP
+    private var headshotFeel: com.example.model.HeadshotFeel = com.example.model.HeadshotFeel.PRO
     private var crosshairScale: Int = 100
     private var crosshairAlpha: Int = 90
     private var crosshairOffsetYDp: Int = 0
@@ -269,6 +270,7 @@ class FloatingAssistantService : Service() {
                     fireGuidePosLoaded = true
                 }
                 weaponClass = s.weaponClass
+                headshotFeel = s.headshotFeel
                 crosshairScale = s.crosshairScale
                 crosshairAlpha = s.crosshairAlpha
                 crosshairOffsetYDp = s.crosshairOffsetYDp
@@ -604,9 +606,9 @@ class FloatingAssistantService : Service() {
                 weaponClass = selectedWeapon
                 val prof = telemetryMonitor?.readDeviceProfile()
                 val plan = if (prof != null) {
-                    com.example.engine.WeaponSensiEngine.calculate(prof, selectedWeapon)
+                    com.example.engine.WeaponSensiEngine.calculate(prof, selectedWeapon, headshotFeel)
                 } else {
-                    com.example.engine.WeaponSensiEngine.calculate(6_000L, 60f, selectedWeapon)
+                    com.example.engine.WeaponSensiEngine.calculate(6_000L, 60f, selectedWeapon, headshotFeel)
                 }
                 sensiPreset = plan.recommendedPreset
                 customSensiBoostPct = plan.recommendedBoostPct
@@ -928,9 +930,9 @@ class FloatingAssistantService : Service() {
         // Update calibrated Free Fire 0-200 Weapon Sensi readout inside HUD
         val prof = telemetryMonitor?.readDeviceProfile()
         val weaponPlan = if (prof != null) {
-            com.example.engine.WeaponSensiEngine.calculate(prof, weaponClass)
+            com.example.engine.WeaponSensiEngine.calculate(prof, weaponClass, headshotFeel)
         } else {
-            com.example.engine.WeaponSensiEngine.calculate(6_000L, snap.maxRefreshRateHz, weaponClass)
+            com.example.engine.WeaponSensiEngine.calculate(6_000L, snap.maxRefreshRateHz, weaponClass, headshotFeel)
         }
         FloatingHudViews.styleWeaponButtons(this, refs.weaponButtons, weaponClass)
         refs.weaponSensiRow1Text.text = "GEN ${weaponPlan.general} • RED ${weaponPlan.redDot} • 2X ${weaponPlan.scope2x}"

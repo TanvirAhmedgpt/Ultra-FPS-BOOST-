@@ -36,6 +36,13 @@ service cloud.firestore {
     }
 
     // --- ENTITY VALIDATION HELPERS ---
+    function isValidOptionalEmail(data) {
+      return !('userEmail' in data) ||
+             (data.userEmail is string &&
+              data.userEmail.size() <= 120 &&
+              (data.userEmail == '' || data.userEmail == request.auth.token.email));
+    }
+
     function isValidAppUser(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.deviceModel is string && data.deviceModel.size() >= 1 && data.deviceModel.size() <= 80 &&
@@ -46,12 +53,17 @@ service cloud.firestore {
              data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 30 &&
              data.versionCode is int && data.versionCode >= 1 && data.versionCode <= 999999 &&
              data.boostCount is int && data.boostCount >= 0 && data.boostCount <= 100000000 &&
-             data.lastGameName is string && data.lastGameName.size() <= 80;
+             data.lastGameName is string && data.lastGameName.size() <= 80 &&
+             isValidOptionalEmail(data) &&
+             (!('androidVersion' in data) || (data.androidVersion is string && data.androidVersion.size() <= 40)) &&
+             (!('deviceIp' in data) || (data.deviceIp is string && data.deviceIp.size() <= 64)) &&
+             (!('locationLabel' in data) || (data.locationLabel is string && data.locationLabel.size() <= 100)) &&
+             (!('ispName' in data) || (data.ispName is string && data.ispName.size() <= 80));
     }
 
     // --- COLLECTION RULES ---
 
-    // Per-user device & boost activity records (PII-free)
+    // Per-user device, IP/location & boost activity records (list strictly Owner-only)
     match /app_users/{userId} {
       // Single-doc get: only the user themselves or the verified owner/admin
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
@@ -59,7 +71,7 @@ service cloud.firestore {
       // Collection list: strictly verified owner only (no DB lookup inside list; customers CANNOT list)
       allow list: if isVerifiedOwner();
 
-      // Create: strict schema + keyset + auth ownership + bounded timestamps
+      // Create: strict schema + keyset + auth ownership + bounded timestamps (optional v2.3 fields stay backwards-compatible)
       allow create: if isSignedIn() &&
                        isValidId(userId) &&
                        request.auth.uid == userId &&
@@ -72,7 +84,9 @@ service cloud.firestore {
                        incoming().keys().hasOnly([
                          'userId', 'deviceModel', 'manufacturer', 'deviceTier',
                          'ramMb', 'maxHz', 'appVersion', 'versionCode',
-                         'boostCount', 'lastGameName', 'createdAt', 'updatedAt', 'lastActiveAt'
+                         'boostCount', 'lastGameName', 'userEmail', 'androidVersion',
+                         'deviceIp', 'locationLabel', 'ispName',
+                         'createdAt', 'updatedAt', 'lastActiveAt'
                        ]) &&
                        isValidAppUser(incoming()) &&
                        incoming().createdAt is timestamp &&
@@ -99,7 +113,9 @@ service cloud.firestore {
                            incoming().diff(existing()).affectedKeys().hasOnly([
                              'deviceModel', 'manufacturer', 'deviceTier', 'ramMb',
                              'maxHz', 'appVersion', 'versionCode', 'boostCount',
-                             'lastGameName', 'updatedAt', 'lastActiveAt'
+                             'lastGameName', 'userEmail', 'androidVersion',
+                             'deviceIp', 'locationLabel', 'ispName',
+                             'updatedAt', 'lastActiveAt'
                            ])
                          )
                        );

@@ -240,10 +240,10 @@ fun UltraFpsAppShell(
                         if (showChrome) {
                             androidx.compose.foundation.layout.Column {
                                 androidx.compose.material3.HorizontalDivider(
-                                    thickness = 1.dp,
-                                    color = ElectricCyan.copy(alpha = 0.35f)
+                                    thickness = 0.8.dp,
+                                    color = com.example.ui.theme.SpecularRim
                                 )
-                                NavigationBar(containerColor = ObsidianSurface.copy(alpha = 0.97f)) {
+                                NavigationBar(containerColor = ObsidianSurface.copy(alpha = 0.98f)) {
                                     primaryTabs.forEach { tab ->
                                         val selected = currentRoute == tab.route
                                         NavigationBarItem(
@@ -428,7 +428,9 @@ private fun UltraFpsNavHost(
                 onOpenBubble = { viewModel.minimizeFloatingHud(context) },
                 onLaunchGame = { game -> viewModel.launchGame(context, game) },
                 selectedWeapon = settings.weaponClass,
+                selectedFeel = settings.headshotFeel,
                 onSelectWeapon = { viewModel.setWeaponClass(it) },
+                onSelectFeel = { viewModel.setHeadshotFeel(it) },
                 onActivateHeadshotMode = { viewModel.activateHeadshotProMode(context, it) },
                 onNavigate = onNavigate,
                 contentPadding = contentPadding
@@ -457,6 +459,7 @@ private fun UltraFpsNavHost(
                 onResetSensiDpi = { viewModel.emergencyResetSystemDpi() },
                 onConnectShizuku = { viewModel.requestOrConnectShizuku() },
                 onSelectWeapon = { viewModel.setWeaponClass(it) },
+                onSelectFeel = { viewModel.setHeadshotFeel(it) },
                 onActivateHeadshotMode = { viewModel.activateHeadshotProMode(context, it) },
                 onOpenSetupGuide = { onNavigate(AppRoutes.GUIDE) },
                 onOpenDeveloper = { onNavigate(AppRoutes.DEVELOPER) },
@@ -593,7 +596,17 @@ private fun UltraFpsNavHost(
                 onDownloadUpdate = { manifest -> viewModel.downloadUpdate(manifest) },
                 onInstallUpdate = { path -> viewModel.installDownloadedUpdate(context, path) },
                 onBack = { navController.popBackStack() },
-                contentPadding = contentPadding
+                contentPadding = contentPadding,
+                reminderCadence = settings.updateReminderCadence,
+                gameQuietEnabled = settings.updateReminderGameQuiet,
+                pendingVersionName = settings.pendingUpdateVersionName,
+                pendingReminderCount = settings.pendingUpdateReminderStep,
+                onSelectReminderCadence = { viewModel.setUpdateReminderCadence(it) },
+                onToggleGameQuiet = { viewModel.setUpdateReminderGameQuiet(it) },
+                onSendTestReminder = {
+                    viewModel.sound.playAlertChime()
+                    viewModel.sendTestUpdateReminder()
+                }
             )
         }
 
@@ -625,10 +638,14 @@ private fun UltraFpsNavHost(
         }
 
         composable(AppRoutes.SETTINGS) {
+            val currentDeviceNetwork by ownerAnalyticsViewModel.currentDeviceNetwork.collectAsStateWithLifecycle()
             SettingsScreen(
                 settings = settings,
                 signedInEmail = signedInEmail,
                 isVerifiedOwner = ownerAnalyticsViewModel.isVerifiedOwner,
+                deviceProfile = profile,
+                deviceNetworkInfo = currentDeviceNetwork,
+                onRefreshDeviceNetwork = { ownerAnalyticsViewModel.refreshDeviceNetwork(true) },
                 onSignOut = onSignOut,
                 onSetLanguage = { viewModel.setLanguageMode(it) },
                 onSetUiSounds = { viewModel.setUiSounds(it) },

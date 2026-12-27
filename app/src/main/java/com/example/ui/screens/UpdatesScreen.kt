@@ -71,6 +71,11 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VoidBlack
 import java.util.Locale
 
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import com.example.model.UpdateReminderCadence
+
 @Composable
 fun UpdatesScreen(
     languageMode: LanguageMode,
@@ -80,7 +85,14 @@ fun UpdatesScreen(
     onDownloadUpdate: (UpdateManifest) -> Unit,
     onInstallUpdate: (String) -> Boolean,
     onBack: () -> Unit,
-    contentPadding: PaddingValues
+    contentPadding: PaddingValues,
+    reminderCadence: UpdateReminderCadence = UpdateReminderCadence.ESCALATING,
+    gameQuietEnabled: Boolean = true,
+    pendingVersionName: String = "",
+    pendingReminderCount: Int = 0,
+    onSelectReminderCadence: (UpdateReminderCadence) -> Unit = {},
+    onToggleGameQuiet: (Boolean) -> Unit = {},
+    onSendTestReminder: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var urlInput by remember(savedManifestUrl) {
@@ -156,6 +168,137 @@ fun UpdatesScreen(
                         Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Open GitHub Releases Page")
+                    }
+                }
+            }
+
+            // Persistent Escalating Reminder Scheduler Card
+            item {
+                HudPanel(borderColor = ElectricCyan, accentGlow = ElectricCyan) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(20.dp))
+                            Text(
+                                text = localizedText(languageMode, "Persistent Update Reminders", "লাগাতার আপডেট রিমাইন্ডার"),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TextPrimary
+                            )
+                        }
+                        StatusPill(
+                            text = if (pendingVersionName.isNotBlank()) "ACTIVE • #$pendingReminderCount" else reminderCadence.shortCode,
+                            color = if (pendingVersionName.isNotBlank()) AmberWarm else EmeraldSafe
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = localizedText(
+                            languageMode,
+                            "Sends an instant alert when a new version drops and repeats automatically (5m → 10m → 30m → 1h → 5h) until you install the update. Stops automatically once updated.",
+                            "নতুন আপডেট এলেই সাথে সাথে নোটিফিকেশন দিবে এবং আপডেট না দেওয়া পর্যন্ত ৫ মিনিট → ১০ মিনিট → ৩০ মিনিট → ১ ঘণ্টা → ৫ ঘণ্টা পর পর মনে করিয়ে দিবে।"
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                    if (pendingVersionName.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = localizedText(
+                                languageMode,
+                                "Pending: v$pendingVersionName • Reminder #$pendingReminderCount scheduled",
+                                "বাকি আপডেট: v$pendingVersionName • রিমাইন্ডার #$pendingReminderCount চালু আছে"
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AmberWarm
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val rows = UpdateReminderCadence.entries.chunked(2)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        rows.forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                pair.forEach { cadence ->
+                                    val selected = reminderCadence == cadence
+                                    OutlinedButton(
+                                        onClick = { onSelectReminderCadence(cadence) },
+                                        border = BorderStroke(
+                                            if (selected) 1.5.dp else 1.dp,
+                                            if (selected) ElectricCyan else HudBorder
+                                        ),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = if (selected) ElectricCyan.copy(alpha = 0.16f) else VoidBlack.copy(alpha = 0.3f),
+                                            contentColor = if (selected) ElectricCyan else TextSecondary
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("reminder_cadence_${cadence.name.lowercase()}")
+                                    ) {
+                                        Text(
+                                            text = localizedText(languageMode, cadence.labelEn, cadence.labelBn),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = localizedText(languageMode, "In-Game Quiet Guard", "গেম চলাকালীন সাইলেন্ট"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextPrimary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = localizedText(
+                                    languageMode,
+                                    "Delivers silently in shade during matches so your game never stutters",
+                                    "গেম খেলার সময় পপআপ ছাড়াই সাইলেন্ট থাকে যাতে গেম ল্যাগ না করে"
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
+                            )
+                        }
+                        Switch(
+                            checked = gameQuietEnabled,
+                            onCheckedChange = onToggleGameQuiet,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = VoidBlack,
+                                checkedTrackColor = EmeraldSafe
+                            ),
+                            modifier = Modifier.testTag("toggle_update_game_quiet")
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onSendTestReminder,
+                        border = BorderStroke(1.dp, HudBorder),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("test_update_reminder_button")
+                    ) {
+                        Icon(Icons.Rounded.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(localizedText(languageMode, "Send Test Reminder Notification", "টেস্ট নোটিফিকেশন পাঠান"))
                     }
                 }
             }

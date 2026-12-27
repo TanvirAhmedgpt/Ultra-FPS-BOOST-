@@ -170,6 +170,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         monitor.startFrameMonitoring("main_app")
         startTelemetryPolling()
         scanGames()
+        viewModelScope.launch {
+            com.example.engine.UpdateReminderScheduler.rescheduleIfPending(app)
+        }
     }
 
     private fun startTelemetryPolling() {
@@ -552,6 +555,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { prefs.setWeaponClass(weaponClass) }
     }
 
+    fun setHeadshotFeel(feel: com.example.model.HeadshotFeel) {
+        sound.playClick()
+        viewModelScope.launch { prefs.setHeadshotFeel(feel) }
+    }
+
     fun setHeadMarkerEnabled(enabled: Boolean) {
         sound.playClick()
         viewModelScope.launch { prefs.setHeadMarkerEnabled(enabled) }
@@ -581,10 +589,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun activateHeadshotProMode(context: Context, weaponClass: com.example.model.WeaponClass) {
         sound.playConfirm()
-        val plan = com.example.engine.WeaponSensiEngine.calculate(_deviceProfile.value, weaponClass)
+        val s = settings.value
+        val plan = com.example.engine.WeaponSensiEngine.calculate(_deviceProfile.value, weaponClass, s.headshotFeel)
         val priorityGame = _games.value.firstOrNull { GameDetector.isFreeFirePackage(it.packageName) }
             ?: _games.value.firstOrNull()
-        val s = settings.value
         viewModelScope.launch {
             prefs.setWeaponClass(weaponClass)
             prefs.setCrosshairEnabled(true)
@@ -731,16 +739,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 // Force-lock old app version whenever a newer release exists
                 _lockedUpdateManifest.value = result.manifest
                 if (showDialogOnNew) _showUpdateDialog.value = true
-                com.example.engine.UpdateNotificationHelper.postUpdateAvailableNotification(app, result.manifest)
-                prefs.setLastNotifiedUpdateVersion(result.manifest.versionCode)
+                val gameActive = FloatingAssistantService.detectedActiveGame.value != null
+                com.example.engine.UpdateReminderScheduler.onUpdateDetected(
+                    context = app,
+                    manifest = result.manifest,
+                    isGameActive = gameActive
+                )
             }
             is UpdateCheckState.UpToDate -> {
                 _lockedUpdateManifest.value = null
+                com.example.engine.UpdateReminderScheduler.clearAndCancel(app)
             }
             else -> {
                 // Keep existing mandatory lock intact if an update was already confirmed
             }
         }
+    }
+
+    fun setUpdateReminderCadence(cadence: com.example.model.UpdateReminderCadence) {
+        sound.playClick()
+        viewModelScope.launch {
+            prefs.setUpdateReminderCadence(cadence)
+            com.example.engine.UpdateReminderScheduler.rescheduleIfPending(app)
+        }
+    }
+
+    fun setUpdateReminderGameQuiet(enabled: Boolean) {
+        sound.playClick()
+        viewModelScope.launch {
+            prefs.setUpdateReminderGameQuiet(enabled)
+        }
+    }
+
+    fun sendTestUpdateReminder() {
+        sound.playConfirm()
+        val nextMin = settings.value.updateReminderCadence.nextDelayMinutes(0)
+        com.example.engine.UpdateReminderScheduler.sendTestReminder(app, nextMin)
     }
 
     fun downloadUpdate(manifest: UpdateManifest) {

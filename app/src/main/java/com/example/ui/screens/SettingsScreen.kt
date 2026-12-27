@@ -53,11 +53,21 @@ import com.example.ui.theme.VoidBlack
 
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import com.example.engine.DeviceNetworkInfo
+import com.example.model.DeviceProfile
 import com.example.ui.components.StatusPill
+import com.example.ui.theme.AmberWarm
 import com.example.ui.theme.CrimsonAlert
 import com.example.ui.theme.EmeraldSafe
+import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.PlasmaPurple
 
 @Composable
 fun SettingsScreen(
@@ -76,7 +86,10 @@ fun SettingsScreen(
     onRestoreFloatingHud: () -> Unit,
     onNavigate: (String) -> Unit,
     onBack: () -> Unit,
-    contentPadding: PaddingValues
+    contentPadding: PaddingValues,
+    deviceProfile: DeviceProfile? = null,
+    deviceNetworkInfo: DeviceNetworkInfo = DeviceNetworkInfo(),
+    onRefreshDeviceNetwork: () -> Unit = {}
 ) {
     val mode = settings.languageMode
 
@@ -266,6 +279,82 @@ fun SettingsScreen(
                 }
             }
 
+            // My Device & Network Info Card (transparent view of user's own session info)
+            item {
+                HudPanel(borderColor = ElectricCyan.copy(alpha = 0.55f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = localizedText(mode, "MY DEVICE & NETWORK", "আমার ডিভাইস ও নেটওয়ার্ক"),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ElectricCyan
+                        )
+                        IconButton(
+                            onClick = onRefreshDeviceNetwork,
+                            modifier = Modifier.testTag("settings_refresh_network_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Refresh IP and location",
+                                tint = ElectricCyan
+                            )
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        DeviceInfoRow(
+                            icon = Icons.Rounded.AccountCircle,
+                            label = localizedText(mode, "Gmail", "জিমেইল"),
+                            value = signedInEmail.ifBlank { "Not signed in" },
+                            tint = PlasmaPurple
+                        )
+                        DeviceInfoRow(
+                            icon = Icons.Rounded.PhoneAndroid,
+                            label = localizedText(mode, "Device", "ডিভাইস"),
+                            value = buildString {
+                                if (deviceProfile != null) {
+                                    append("${deviceProfile.manufacturer} ${deviceProfile.model}".trim())
+                                    append(" • ${deviceNetworkInfo.androidVersionLabel}")
+                                } else {
+                                    append(deviceNetworkInfo.androidVersionLabel)
+                                }
+                            },
+                            tint = ElectricCyan
+                        )
+                        DeviceInfoRow(
+                            icon = Icons.Rounded.Public,
+                            label = localizedText(mode, "Public IP", "পাবলিক IP"),
+                            value = deviceNetworkInfo.deviceIp.ifBlank { "Offline" },
+                            tint = EmeraldSafe,
+                            mono = true
+                        )
+                        DeviceInfoRow(
+                            icon = Icons.Rounded.LocationOn,
+                            label = localizedText(mode, "Approx. Location & ISP", "অবস্থান (IP) ও ISP"),
+                            value = buildString {
+                                append(deviceNetworkInfo.locationLabel.ifBlank { "Unknown" })
+                                if (deviceNetworkInfo.ispName.isNotBlank()) {
+                                    append(" • ${deviceNetworkInfo.ispName}")
+                                }
+                            },
+                            tint = AmberWarm
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = localizedText(
+                            mode,
+                            "Approximate city/country via IP only (no GPS permission used). Visible only to you and the app owner.",
+                            "GPS ছাড়াই শুধু IP থেকে আনুমানিক শহর/দেশ দেখায়। এটি শুধু আপনি ও অ্যাপ ওনার দেখতে পারেন।"
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted
+                    )
+                }
+            }
+
             // Quick navigation links (Owner Hub intentionally hidden from standard UI)
             item {
                 HudPanel(borderColor = HudBorder) {
@@ -347,6 +436,32 @@ private fun SettingsSwitchRow(
             colors = SwitchDefaults.colors(checkedThumbColor = VoidBlack, checkedTrackColor = ElectricCyan),
             modifier = Modifier.testTag(testTag)
         )
+    }
+}
+
+@Composable
+private fun DeviceInfoRow(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    tint: androidx.compose.ui.graphics.Color,
+    mono: Boolean = false
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(icon, contentDescription = label, tint = tint)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = label, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = if (mono) JetBrainsMonoFamily else null,
+                color = TextPrimary
+            )
+        }
     }
 }
 

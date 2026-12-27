@@ -27,6 +27,7 @@ class GameSpaceBootReceiver : BroadcastReceiver() {
             try {
                 UpdateCheckWorker.schedulePeriodic(context)
                 UpdateCheckWorker.checkSoonOnce(context)
+                com.example.engine.UpdateReminderScheduler.rescheduleIfPending(context)
                 val settings = app.container.preferences.settingsFlow.first()
                 if (settings.autoStartAssistant &&
                     (PermissionHelper.hasUsageStatsAccess(context) || PermissionHelper.hasAccessibilityServiceEnabled(context))

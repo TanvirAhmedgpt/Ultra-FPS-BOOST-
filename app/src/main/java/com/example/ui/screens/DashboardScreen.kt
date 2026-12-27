@@ -113,7 +113,9 @@ fun DashboardScreen(
     onOpenBubble: () -> Unit,
     onLaunchGame: (DetectedGame) -> Unit,
     selectedWeapon: com.example.model.WeaponClass = com.example.model.WeaponClass.ONE_TAP,
+    selectedFeel: com.example.model.HeadshotFeel = com.example.model.HeadshotFeel.PRO,
     onSelectWeapon: (com.example.model.WeaponClass) -> Unit = {},
+    onSelectFeel: (com.example.model.HeadshotFeel) -> Unit = {},
     onActivateHeadshotMode: (com.example.model.WeaponClass) -> Unit = {},
     onNavigate: (String) -> Unit,
     contentPadding: PaddingValues
@@ -203,12 +205,15 @@ fun DashboardScreen(
                     .fillMaxWidth()
                     .aspectRatio(16f / 7.2f)
                     .clip(shape)
-                    .background(
-                        Brush.linearGradient(listOf(ElectricCyan.copy(alpha = 0.6f), PlasmaPurple.copy(alpha = 0.55f))),
+                    .border(
+                        BorderStroke(
+                            1.dp,
+                            Brush.verticalGradient(
+                                listOf(com.example.ui.theme.SpecularRim, ElectricCyan.copy(alpha = 0.25f), HudBorder)
+                            )
+                        ),
                         shape
                     )
-                    .padding(1.dp)
-                    .clip(RoundedCornerShape(21.dp))
             ) {
                 AsyncImage(
                     model = R.drawable.img_hero_hud_1798286601901,
@@ -297,7 +302,9 @@ fun DashboardScreen(
                 languageMode = languageMode,
                 deviceProfile = profile,
                 selectedWeapon = selectedWeapon,
+                selectedFeel = selectedFeel,
                 onSelectWeapon = onSelectWeapon,
+                onSelectFeel = onSelectFeel,
                 onActivateHeadshotMode = onActivateHeadshotMode
             )
         }
@@ -335,8 +342,8 @@ fun DashboardScreen(
                         Text(
                             text = localizedText(
                                 languageMode,
-                                "How to Auto Game Bar & Anti-Shake Sensi",
-                                "সিজুকা ছাড়াই অটো বার ও হেডশট সেন্সি গাইড"
+                                "Pro Setup: Shizuku, 4 Guns & Headshot Lock",
+                                "প্রো সেটআপ: সিজুকা, ৪ গান ও হেডশট লক"
                             ),
                             style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
                             color = TextPrimary
@@ -344,8 +351,8 @@ fun DashboardScreen(
                         Text(
                             text = localizedText(
                                 languageMode,
-                                "1. Auto Permissions • 2. Bubble DPI +/- • 3. Optional Shizuku",
-                                "১) অটো পারমিশন • ২) বাবল DPI +/- • ৩) ঐচ্ছিক সিজুকা"
+                                "5-Step Shizuku • 4 Weapons (incl. AWM) • Drag & Lock Calibrator",
+                                "৫ ধাপে সিজুকা • ৪ গান (AWM সহ) • ড্র্যাগ ও লক ক্যালিব্রেটর"
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             color = TextSecondary
@@ -714,8 +721,11 @@ private fun QuickActionTile(
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
-        color = HudCard.copy(alpha = 0.9f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f))
+        color = HudCard.copy(alpha = 0.94f),
+        border = BorderStroke(
+            1.dp,
+            Brush.verticalGradient(listOf(com.example.ui.theme.SpecularRim, HudBorder.copy(alpha = 0.65f)))
+        )
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -725,8 +735,9 @@ private fun QuickActionTile(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.14f)),
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(accent.copy(alpha = 0.14f))
+                    .border(1.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(icon, contentDescription = title, tint = accent, modifier = Modifier.size(20.dp))

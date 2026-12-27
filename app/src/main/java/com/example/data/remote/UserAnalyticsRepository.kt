@@ -44,12 +44,15 @@ class UserAnalyticsRepository(private val db: FirebaseFirestore) {
 
     /**
      * Registers or updates the signed-in user's device telemetry heartbeat in `/app_users/{uid}`.
+     * Includes verified Gmail, Android version, public IP, and approximate city/country location
+     * (strictly readable in list form only by verified Owner account).
      * Preserves immutable `createdAt`, `userId`, and existing `boostCount` on partial updates.
      */
     suspend fun recordPresence(
         profile: DeviceProfile,
         tier: DeviceTier,
-        lastGameName: String
+        lastGameName: String,
+        networkInfo: com.example.engine.DeviceNetworkInfo? = null
     ): Result<Unit> {
         var docPath = "app_users/${auth.currentUser?.uid ?: "unauthenticated"}"
         return try {
@@ -62,9 +65,14 @@ class UserAnalyticsRepository(private val db: FirebaseFirestore) {
             val safeTier = tier.name
             val safeRam = profile.totalRamMb.coerceIn(0L, 262_144L)
             val safeHz = profile.maxSupportedRefreshRateHz.toInt().coerceIn(30, 360)
-            val safeVer = BuildConfig.VERSION_NAME.trim().ifBlank { "1.8.0" }.take(30)
+            val safeVer = BuildConfig.VERSION_NAME.trim().ifBlank { "2.3.0" }.take(30)
             val safeCode = BuildConfig.VERSION_CODE.coerceIn(1, 999_999)
             val safeGame = lastGameName.trim().take(80)
+            val safeEmail = auth.currentUser?.email.orEmpty().trim().take(120)
+            val safeAndroid = (networkInfo?.androidVersionLabel ?: "Android ${profile.androidVersion} (API ${profile.sdkInt})").trim().take(40)
+            val safeIp = networkInfo?.deviceIp.orEmpty().trim().take(64)
+            val safeLoc = networkInfo?.locationLabel.orEmpty().trim().take(100)
+            val safeIsp = networkInfo?.ispName.orEmpty().trim().take(80)
 
             val existing = docRef.get().await()
             if (!existing.exists()) {
@@ -79,13 +87,18 @@ class UserAnalyticsRepository(private val db: FirebaseFirestore) {
                     "versionCode" to safeCode,
                     "boostCount" to 0L,
                     "lastGameName" to safeGame,
+                    "userEmail" to safeEmail,
+                    "androidVersion" to safeAndroid,
+                    "deviceIp" to safeIp,
+                    "locationLabel" to safeLoc,
+                    "ispName" to safeIsp,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp(),
                     "lastActiveAt" to FieldValue.serverTimestamp()
                 )
                 docRef.set(createPayload).await()
             } else {
-                val updatePayload = mapOf(
+                val updatePayload = mutableMapOf<String, Any>(
                     "deviceModel" to safeModel,
                     "manufacturer" to safeMfg,
                     "deviceTier" to safeTier,
@@ -94,9 +107,14 @@ class UserAnalyticsRepository(private val db: FirebaseFirestore) {
                     "appVersion" to safeVer,
                     "versionCode" to safeCode,
                     "lastGameName" to safeGame,
+                    "userEmail" to safeEmail,
+                    "androidVersion" to safeAndroid,
                     "updatedAt" to FieldValue.serverTimestamp(),
                     "lastActiveAt" to FieldValue.serverTimestamp()
                 )
+                if (safeIp.isNotBlank()) updatePayload["deviceIp"] = safeIp
+                if (safeLoc.isNotBlank()) updatePayload["locationLabel"] = safeLoc
+                if (safeIsp.isNotBlank()) updatePayload["ispName"] = safeIsp
                 docRef.update(updatePayload).await()
             }
             Result.success(Unit)
@@ -114,7 +132,8 @@ class UserAnalyticsRepository(private val db: FirebaseFirestore) {
     suspend fun recordBoostActivation(
         profile: DeviceProfile,
         tier: DeviceTier,
-        gameName: String
+        gameName: String,
+        networkInfo: com.example.engine.DeviceNetworkInfo? = null
     ): Result<Unit> {
         var docPath = "app_users/${auth.currentUser?.uid ?: "unauthenticated"}"
         return try {
@@ -123,6 +142,12 @@ class UserAnalyticsRepository(private val db: FirebaseFirestore) {
             docPath = docRef.path
 
             val safeGame = gameName.trim().take(80)
+            val safeEmail = auth.currentUser?.email.orEmpty().trim().take(120)
+            val safeAndroid = (networkInfo?.androidVersionLabel ?: "Android ${profile.androidVersion} (API ${profile.sdkInt})").trim().take(40)
+            val safeIp = networkInfo?.deviceIp.orEmpty().trim().take(64)
+            val safeLoc = networkInfo?.locationLabel.orEmpty().trim().take(100)
+            val safeIsp = networkInfo?.ispName.orEmpty().trim().take(80)
+
             val existing = docRef.get().await()
             if (!existing.exists()) {
                 val createPayload = mapOf(
@@ -132,24 +157,33 @@ class UserAnalyticsRepository(private val db: FirebaseFirestore) {
                     "deviceTier" to tier.name,
                     "ramMb" to profile.totalRamMb.coerceIn(0L, 262_144L),
                     "maxHz" to profile.maxSupportedRefreshRateHz.toInt().coerceIn(30, 360),
-                    "appVersion" to BuildConfig.VERSION_NAME.trim().ifBlank { "1.8.0" }.take(30),
+                    "appVersion" to BuildConfig.VERSION_NAME.trim().ifBlank { "2.3.0" }.take(30),
                     "versionCode" to BuildConfig.VERSION_CODE.coerceIn(1, 999_999),
                     "boostCount" to 1L,
                     "lastGameName" to safeGame,
+                    "userEmail" to safeEmail,
+                    "androidVersion" to safeAndroid,
+                    "deviceIp" to safeIp,
+                    "locationLabel" to safeLoc,
+                    "ispName" to safeIsp,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp(),
                     "lastActiveAt" to FieldValue.serverTimestamp()
                 )
                 docRef.set(createPayload).await()
             } else {
-                docRef.update(
-                    mapOf(
-                        "boostCount" to FieldValue.increment(1L),
-                        "lastGameName" to safeGame,
-                        "updatedAt" to FieldValue.serverTimestamp(),
-                        "lastActiveAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+                val updateMap = mutableMapOf<String, Any>(
+                    "boostCount" to FieldValue.increment(1L),
+                    "lastGameName" to safeGame,
+                    "userEmail" to safeEmail,
+                    "androidVersion" to safeAndroid,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                    "lastActiveAt" to FieldValue.serverTimestamp()
+                )
+                if (safeIp.isNotBlank()) updateMap["deviceIp"] = safeIp
+                if (safeLoc.isNotBlank()) updateMap["locationLabel"] = safeLoc
+                if (safeIsp.isNotBlank()) updateMap["ispName"] = safeIsp
+                docRef.update(updateMap).await()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {

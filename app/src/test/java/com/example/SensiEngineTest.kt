@@ -89,4 +89,40 @@ class SensiEngineTest {
         w = w.next()
         assertEquals(com.example.model.WeaponClass.ONE_TAP, w)
     }
+
+    @Test
+    fun headshotFeel_scalesSensitivityInOrder() {
+        val steady = com.example.engine.WeaponSensiEngine.calculate(
+            6_000L, 90f, com.example.model.WeaponClass.ONE_TAP, com.example.model.HeadshotFeel.STEADY
+        )
+        val pro = com.example.engine.WeaponSensiEngine.calculate(
+            6_000L, 90f, com.example.model.WeaponClass.ONE_TAP, com.example.model.HeadshotFeel.PRO
+        )
+        val snap = com.example.engine.WeaponSensiEngine.calculate(
+            6_000L, 90f, com.example.model.WeaponClass.ONE_TAP, com.example.model.HeadshotFeel.SNAP
+        )
+
+        assertTrue("Expected SNAP general (${snap.general}) > PRO (${pro.general})", snap.general > pro.general)
+        assertTrue("Expected PRO general (${pro.general}) > STEADY (${steady.general})", pro.general > steady.general)
+        assertTrue("Expected SNAP redDot (${snap.redDot}) > PRO (${pro.redDot})", snap.redDot > pro.redDot)
+        assertTrue("Expected PRO redDot (${pro.redDot}) > STEADY (${steady.redDot})", pro.redDot > steady.redDot)
+        assertTrue("Expected all boosts within safe bounds", steady.recommendedBoostPct <= pro.recommendedBoostPct && pro.recommendedBoostPct <= snap.recommendedBoostPct)
+    }
+
+    @Test
+    fun updateReminderCadence_escalatesCorrectly() {
+        val esc = com.example.model.UpdateReminderCadence.ESCALATING
+        assertEquals(5L, esc.nextDelayMinutes(0))
+        assertEquals(10L, esc.nextDelayMinutes(1))
+        assertEquals(30L, esc.nextDelayMinutes(2))
+        assertEquals(60L, esc.nextDelayMinutes(3))
+        assertEquals(300L, esc.nextDelayMinutes(4))
+        assertEquals(300L, esc.nextDelayMinutes(9))
+
+        assertEquals(5L, com.example.model.UpdateReminderCadence.EVERY_5M.nextDelayMinutes(3))
+        assertEquals(10L, com.example.model.UpdateReminderCadence.EVERY_10M.nextDelayMinutes(3))
+        assertEquals(30L, com.example.model.UpdateReminderCadence.EVERY_30M.nextDelayMinutes(3))
+        assertEquals(60L, com.example.model.UpdateReminderCadence.EVERY_1H.nextDelayMinutes(3))
+        assertEquals(300L, com.example.model.UpdateReminderCadence.EVERY_5H.nextDelayMinutes(3))
+    }
 }
