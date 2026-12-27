@@ -22,7 +22,7 @@ import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Thermostat
-import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -157,7 +157,7 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     SettingsSwitchRow(
-                        icon = Icons.Rounded.VolumeUp,
+                        icon = Icons.AutoMirrored.Rounded.VolumeUp,
                         title = localizedText(mode, "UI Interaction Sounds", "বাটন ক্লিক ও বুস্ট সাউন্ড"),
                         subtitle = localizedText(mode, "Automatically silenced during active games", "গেম চলাকালীন অটোমেটিক মিউট থাকে"),
                         checked = settings.uiSoundsEnabled,

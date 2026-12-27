@@ -119,6 +119,7 @@ fun UltraFpsAppShell(
     val adminState by viewModel.adminState.collectAsStateWithLifecycle()
     val assistantRunning by viewModel.assistantRunning.collectAsStateWithLifecycle()
     val assistantMinimized by viewModel.assistantMinimized.collectAsStateWithLifecycle()
+    val myControlState by ownerAnalyticsViewModel.myControlState.collectAsStateWithLifecycle()
 
     // Pause ambient music automatically when app leaves foreground
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -162,6 +163,15 @@ fun UltraFpsAppShell(
     }
 
     CyberBackground {
+        if (!ownerAnalyticsViewModel.isVerifiedOwner && myControlState.isBlocked) {
+            com.example.ui.screens.AccessRestrictedScreen(
+                languageMode = settings.languageMode,
+                signedInEmail = signedInEmail,
+                reason = myControlState.blockReason,
+                onSignOut = onSignOut
+            )
+            return@CyberBackground
+        }
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useRail = maxWidth >= 600.dp && showChrome
 
@@ -353,6 +363,16 @@ fun UltraFpsAppShell(
                             viewModel.markOnboardingDone()
                         }
                     )
+                } else {
+                    val remotePreset = myControlState.remotePreset
+                    if (remotePreset != null && remotePreset.presetId != settings.lastHandledRemotePresetId) {
+                        com.example.ui.components.RemotePresetDialog(
+                            languageMode = settings.languageMode,
+                            preset = remotePreset,
+                            onApply = { viewModel.applyRemotePreset(context, remotePreset) },
+                            onDismiss = { viewModel.dismissRemotePreset(remotePreset.presetId) }
+                        )
+                    }
                 }
             }
         }
@@ -438,6 +458,10 @@ private fun UltraFpsNavHost(
         }
 
         composable(AppRoutes.BOOST) {
+            val aiViewModel: com.example.ui.ai.AiDeviceAdvisorViewModel =
+                androidx.lifecycle.viewmodel.compose.viewModel()
+            val aiAdvisorState by aiViewModel.advisorState.collectAsStateWithLifecycle()
+            val aiCoachState by aiViewModel.coachState.collectAsStateWithLifecycle()
             BoostScreen(
                 languageMode = mode,
                 deviceProfile = profile,
@@ -461,6 +485,30 @@ private fun UltraFpsNavHost(
                 onSelectWeapon = { viewModel.setWeaponClass(it) },
                 onSelectFeel = { viewModel.setHeadshotFeel(it) },
                 onActivateHeadshotMode = { viewModel.activateHeadshotProMode(context, it) },
+                aiAdvisorState = aiAdvisorState,
+                aiCoachState = aiCoachState,
+                onAnalyzeWithAi = {
+                    aiViewModel.analyzeMyDevice(
+                        profile = profile,
+                        tier = adaptivePlan.tier,
+                        telemetry = telemetry,
+                        currentSmallestWidthDp = sensiState.currentSmallestWidthDp,
+                        manualDpiActivePct = if (settings.sensiPreset == com.example.model.SensiPreset.OFF) 0 else settings.customSensiBoostPct,
+                        languageMode = mode
+                    )
+                },
+                onApplyAiRecommendation = { rec ->
+                    viewModel.applyAiRecommendation(context, rec)
+                },
+                onAskAiCoach = { question ->
+                    aiViewModel.askAiCoach(
+                        question = question,
+                        profile = profile,
+                        tier = adaptivePlan.tier,
+                        telemetry = telemetry,
+                        languageMode = mode
+                    )
+                },
                 onOpenSetupGuide = { onNavigate(AppRoutes.GUIDE) },
                 onOpenDeveloper = { onNavigate(AppRoutes.DEVELOPER) },
                 onBack = { navController.popBackStack() },
@@ -616,12 +664,27 @@ private fun UltraFpsNavHost(
 
         composable(AppRoutes.ADMIN) {
             val analyticsState by ownerAnalyticsViewModel.ownerAnalyticsState.collectAsStateWithLifecycle()
+            val ownerActionMsg by ownerAnalyticsViewModel.ownerActionMessage.collectAsStateWithLifecycle()
+            val aiViewModel: com.example.ui.ai.AiDeviceAdvisorViewModel =
+                androidx.lifecycle.viewmodel.compose.viewModel()
+            val devAiSuggestState by aiViewModel.developerSuggestState.collectAsStateWithLifecycle()
             com.example.ui.screens.AdminDashboardScreen(
                 languageMode = mode,
                 state = adminState,
                 isVerifiedOwnerEmail = ownerAnalyticsViewModel.isVerifiedOwner,
                 signedInEmail = signedInEmail,
                 analyticsState = analyticsState,
+                ownerActionMessage = ownerActionMsg,
+                developerAiSuggestState = devAiSuggestState,
+                onAiSuggestForCustomer = { user -> aiViewModel.suggestForCustomer(user) },
+                onResetDeveloperAiSuggest = { aiViewModel.resetDeveloperSuggestion() },
+                onClearOwnerActionMessage = { ownerAnalyticsViewModel.clearOwnerActionMessage() },
+                onSetUserBlocked = { targetUid, blocked, reason ->
+                    ownerAnalyticsViewModel.setUserBlocked(targetUid, blocked, reason)
+                },
+                onPushRemotePreset = { targetUid, weapon, feel, dpiPct, firePct, note ->
+                    ownerAnalyticsViewModel.pushRemotePreset(targetUid, weapon, feel, dpiPct, firePct, note)
+                },
                 onSignOut = onSignOut,
                 onRefreshStatus = { viewModel.refreshAdminStatus() },
                 onVerifyOwnerToken = { token -> viewModel.verifyOwnerToken(token) },

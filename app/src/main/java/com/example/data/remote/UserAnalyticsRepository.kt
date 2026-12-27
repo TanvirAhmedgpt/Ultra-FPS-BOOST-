@@ -226,6 +226,120 @@ class UserAnalyticsRepository(private val db: FirebaseFirestore) {
         )
     }
 
+    /**
+     * Real-time listener on the signed-in user's own `/app_users/{uid}` document
+     * to react immediately when the Owner blocks/unblocks access or pushes a recommended preset.
+     */
+    fun observeMyControlState(uid: String): Flow<UserControlState> = flow {
+        val safeUid = uid.trim()
+        if (safeUid.isEmpty()) {
+            emit(UserControlState())
+            return@flow
+        }
+        emitAll(
+            db.collection(COLLECTION_APP_USERS)
+                .document(safeUid)
+                .snapshots()
+                .map { snapshot ->
+                    if (!snapshot.exists()) {
+                        UserControlState()
+                    } else {
+                        val rec = snapshot.toObject(AppUserRecord::class.java)
+                        UserControlState(
+                            isBlocked = rec?.isBlocked == true,
+                            blockReason = rec?.blockReason.orEmpty(),
+                            remotePreset = rec?.toRemotePresetOrNull()
+                        )
+                    }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == safeUid) {
+                        handleFirestoreError(exceptionToLog, OperationType.GET, "$COLLECTION_APP_USERS/$safeUid")
+                    }
+                    emit(UserControlState())
+                }
+        )
+    }
+
+    /**
+     * Owner-only action: blocks or unblocks a user by Firestore UID (never blocks the owner account itself).
+     */
+    suspend fun setUserBlocked(
+        targetUid: String,
+        blocked: Boolean,
+        reason: String
+    ): Result<Unit> {
+        val cleanUid = targetUid.trim()
+        val docPath = "$COLLECTION_APP_USERS/$cleanUid"
+        return try {
+            val current = auth.currentUser
+            if (!isVerifiedOwner(current)) {
+                return Result.failure(SecurityException("Owner verification required ($OWNER_EMAIL)"))
+            }
+            if (cleanUid.isEmpty() || cleanUid == current!!.uid) {
+                return Result.failure(IllegalArgumentException("Cannot block the active owner account."))
+            }
+            val safeReason = if (blocked) reason.trim().take(160) else ""
+            val payload = mapOf<String, Any>(
+                "isBlocked" to blocked,
+                "blockReason" to safeReason,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            db.collection(COLLECTION_APP_USERS).document(cleanUid).update(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Owner-only action: pushes a recommended preset to a user for 1-tap confirmed apply.
+     */
+    suspend fun pushRemotePreset(
+        targetUid: String,
+        weaponClass: com.example.model.WeaponClass,
+        headshotFeel: com.example.model.HeadshotFeel,
+        dpiBoostPct: Int,
+        fireButtonPct: Int,
+        note: String
+    ): Result<Unit> {
+        val cleanUid = targetUid.trim()
+        val docPath = "$COLLECTION_APP_USERS/$cleanUid"
+        return try {
+            if (!isVerifiedOwner(auth.currentUser)) {
+                return Result.failure(SecurityException("Owner verification required ($OWNER_EMAIL)"))
+            }
+            if (cleanUid.isEmpty()) {
+                return Result.failure(IllegalArgumentException("Target user ID is missing."))
+            }
+            val presetId = "p_${System.currentTimeMillis()}"
+            val payload = mapOf<String, Any>(
+                "remoteWeapon" to weaponClass.name,
+                "remoteFeel" to headshotFeel.name,
+                "remoteDpiPct" to dpiBoostPct.coerceIn(0, 20),
+                "remoteFirePct" to fireButtonPct.coerceIn(35, 65),
+                "remoteNote" to note.trim().take(1500),
+                "remotePresetId" to presetId,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            db.collection(COLLECTION_APP_USERS).document(cleanUid).update(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
     companion object {
         const val COLLECTION_APP_USERS = "app_users"
     }

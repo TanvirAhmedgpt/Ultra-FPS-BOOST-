@@ -569,7 +569,7 @@ private fun GameProfileEditorDialog(
 ) {
     val highHzSupported = maxRefreshHz >= 89f
     var enabled by remember { mutableStateOf(existingProfile?.enabled ?: true) }
-    var weapon by remember { mutableStateOf(existingProfile?.weaponClass ?: WeaponClass.ONE_TAP) }
+    var weapon by remember { mutableStateOf(existingProfile?.weaponClass ?: WeaponClass.ALL_ROUND) }
     var feel by remember { mutableStateOf(existingProfile?.headshotFeel ?: HeadshotFeel.PRO) }
     var preset by remember { mutableStateOf(existingProfile?.sensiPreset ?: SensiPreset.FAST_DRAG) }
     var boostPct by remember { mutableIntStateOf(existingProfile?.customBoostPct ?: SensiPreset.FAST_DRAG.defaultBoostPct) }
@@ -638,11 +638,18 @@ private fun GameProfileEditorDialog(
                     style = MaterialTheme.typography.labelLarge,
                     color = TextPrimary
                 )
+                ProfileSelectChip(
+                    label = localizedText(languageMode, "★ BR ALL-ROUND (1 Setup for All)", "★ BR অল-রাউন্ড (সব গান)"),
+                    selected = weapon == WeaponClass.ALL_ROUND,
+                    accent = EmeraldSafe,
+                    onClick = { weapon = WeaponClass.ALL_ROUND },
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    WeaponClass.entries.forEach { w ->
+                    WeaponClass.entries.filter { it != WeaponClass.ALL_ROUND }.forEach { w ->
                         ProfileSelectChip(
                             label = w.shortCode,
                             selected = weapon == w,

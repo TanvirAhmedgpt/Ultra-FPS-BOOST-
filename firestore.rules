@@ -36,14 +36,34 @@ service cloud.firestore {
     }
 
     // --- ENTITY VALIDATION HELPERS ---
-    function isValidOptionalEmail(data) {
+    function isValidOptionalEmailOnCreate(data) {
       return !('userEmail' in data) ||
              (data.userEmail is string &&
               data.userEmail.size() <= 120 &&
               (data.userEmail == '' || data.userEmail == request.auth.token.email));
     }
 
-    function isValidAppUser(data) {
+    function isValidOptionalEmailOnUpdate(data, oldData) {
+      return !('userEmail' in data) ||
+             (data.userEmail is string &&
+              data.userEmail.size() <= 120 &&
+              (data.userEmail == '' ||
+               data.userEmail == request.auth.token.email ||
+               (isAdmin() && 'userEmail' in oldData && data.userEmail == oldData.userEmail)));
+    }
+
+    function isValidOptionalOwnerControls(data) {
+      return (!('isBlocked' in data) || data.isBlocked is bool) &&
+             (!('blockReason' in data) || (data.blockReason is string && data.blockReason.size() <= 160)) &&
+             (!('remoteWeapon' in data) || (data.remoteWeapon is string && data.remoteWeapon in ['', 'ALL_ROUND', 'ONE_TAP', 'SMG_DRAG', 'AR_PRECISION', 'AWM_SNIPER'])) &&
+             (!('remoteFeel' in data) || (data.remoteFeel is string && data.remoteFeel in ['', 'STEADY', 'PRO', 'SNAP'])) &&
+             (!('remoteDpiPct' in data) || (data.remoteDpiPct is int && data.remoteDpiPct >= 0 && data.remoteDpiPct <= 20)) &&
+             (!('remoteFirePct' in data) || (data.remoteFirePct is int && data.remoteFirePct >= 35 && data.remoteFirePct <= 65)) &&
+             (!('remoteNote' in data) || (data.remoteNote is string && data.remoteNote.size() <= 1500)) &&
+             (!('remotePresetId' in data) || (data.remotePresetId is string && data.remotePresetId.size() <= 64));
+    }
+
+    function isValidAppUserCore(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.deviceModel is string && data.deviceModel.size() >= 1 && data.deviceModel.size() <= 80 &&
              data.manufacturer is string && data.manufacturer.size() >= 1 && data.manufacturer.size() <= 50 &&
@@ -54,24 +74,24 @@ service cloud.firestore {
              data.versionCode is int && data.versionCode >= 1 && data.versionCode <= 999999 &&
              data.boostCount is int && data.boostCount >= 0 && data.boostCount <= 100000000 &&
              data.lastGameName is string && data.lastGameName.size() <= 80 &&
-             isValidOptionalEmail(data) &&
              (!('androidVersion' in data) || (data.androidVersion is string && data.androidVersion.size() <= 40)) &&
              (!('deviceIp' in data) || (data.deviceIp is string && data.deviceIp.size() <= 64)) &&
              (!('locationLabel' in data) || (data.locationLabel is string && data.locationLabel.size() <= 100)) &&
-             (!('ispName' in data) || (data.ispName is string && data.ispName.size() <= 80));
+             (!('ispName' in data) || (data.ispName is string && data.ispName.size() <= 80)) &&
+             isValidOptionalOwnerControls(data);
     }
 
     // --- COLLECTION RULES ---
 
-    // Per-user device, IP/location & boost activity records (list strictly Owner-only)
+    // Per-user device, IP/location, boost telemetry & owner remote-control fields
     match /app_users/{userId} {
-      // Single-doc get: only the user themselves or the verified owner/admin
+      // Single-doc get: only the user themselves (to observe own block/preset state) or the verified owner/admin
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
 
-      // Collection list: strictly verified owner only (no DB lookup inside list; customers CANNOT list)
+      // Collection list: strictly verified owner only (customers CANNOT list)
       allow list: if isVerifiedOwner();
 
-      // Create: strict schema + keyset + auth ownership + bounded timestamps (optional v2.3 fields stay backwards-compatible)
+      // Create: strict schema + keyset + auth ownership + NO owner-control fields on customer create
       allow create: if isSignedIn() &&
                        isValidId(userId) &&
                        request.auth.uid == userId &&
@@ -88,7 +108,8 @@ service cloud.firestore {
                          'deviceIp', 'locationLabel', 'ispName',
                          'createdAt', 'updatedAt', 'lastActiveAt'
                        ]) &&
-                       isValidAppUser(incoming()) &&
+                       isValidAppUserCore(incoming()) &&
+                       isValidOptionalEmailOnCreate(incoming()) &&
                        incoming().createdAt is timestamp &&
                        incoming().createdAt <= request.time &&
                        incoming().updatedAt is timestamp &&
@@ -96,10 +117,11 @@ service cloud.firestore {
                        incoming().lastActiveAt is timestamp &&
                        incoming().lastActiveAt <= request.time;
 
-      // Update: validation wraps entire block + immutable userId/createdAt + allowlisted mutable fields
+      // Update: immutable userId/createdAt + separate allowlists for customer telemetry vs verified owner remote control
       allow update: if isSignedIn() &&
                        isValidId(userId) &&
-                       isValidAppUser(incoming()) &&
+                       isValidAppUserCore(incoming()) &&
+                       isValidOptionalEmailOnUpdate(incoming(), existing()) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().updatedAt is timestamp &&
@@ -107,7 +129,15 @@ service cloud.firestore {
                        incoming().lastActiveAt is timestamp &&
                        incoming().lastActiveAt <= request.time &&
                        (
-                         isAdmin() ||
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'isBlocked', 'blockReason',
+                             'remoteWeapon', 'remoteFeel', 'remoteDpiPct',
+                             'remoteFirePct', 'remoteNote', 'remotePresetId',
+                             'updatedAt'
+                           ])
+                         ) ||
                          (
                            request.auth.uid == userId &&
                            incoming().diff(existing()).affectedKeys().hasOnly([

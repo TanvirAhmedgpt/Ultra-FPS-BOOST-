@@ -112,7 +112,7 @@ fun DashboardScreen(
     onRestoreHud: () -> Unit,
     onOpenBubble: () -> Unit,
     onLaunchGame: (DetectedGame) -> Unit,
-    selectedWeapon: com.example.model.WeaponClass = com.example.model.WeaponClass.ONE_TAP,
+    selectedWeapon: com.example.model.WeaponClass = com.example.model.WeaponClass.ALL_ROUND,
     selectedFeel: com.example.model.HeadshotFeel = com.example.model.HeadshotFeel.PRO,
     onSelectWeapon: (com.example.model.WeaponClass) -> Unit = {},
     onSelectFeel: (com.example.model.HeadshotFeel) -> Unit = {},
@@ -294,6 +294,58 @@ fun DashboardScreen(
                 onRestoreHud = onRestoreHud,
                 onOpenBubble = onOpenBubble
             )
+        }
+
+        // AI Auto-Tuning Quick Access Card
+        item {
+            HudPanel(
+                borderColor = ElectricCyan.copy(alpha = 0.7f),
+                accentGlow = PlasmaPurple,
+                onClick = { onNavigate(AppRoutes.BOOST) },
+                modifier = Modifier.testTag("dashboard_ai_optimizer_card")
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Bolt,
+                        contentDescription = "AI Auto-Tune",
+                        tint = ElectricCyan,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(ElectricCyan.copy(alpha = 0.14f))
+                            .padding(8.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        StatusPill(
+                            text = localizedText(languageMode, "NEW • LIVE AI OPTIMIZER", "নতুন • লাইভ AI অপ্টিমাইজার"),
+                            color = PlasmaPurple
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = localizedText(
+                                languageMode,
+                                "Auto-Tune DPI & Sensi For Your Phone",
+                                "আপনার ফোন দেখে AI নিজেই DPI ও সেন্সি সাজাবে"
+                            ),
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = localizedText(
+                                languageMode,
+                                "Low • Mid • High • Flagship auto-analysis + AI Coach",
+                                "লো • মিড • হাই • ফ্ল্যাগশিপ অটো-অ্যানালাইসিস ও AI কোচ"
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                    }
+                }
+            }
         }
 
         // Front-and-center Free Fire Headshot Pro Lab (1-Tap Gun Sensi + Aim + DPI Lock)

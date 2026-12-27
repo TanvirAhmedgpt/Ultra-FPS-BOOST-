@@ -679,6 +679,104 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun applyRemotePreset(
+        context: Context,
+        preset: com.example.data.remote.RemotePresetRecommendation
+    ) {
+        sound.playConfirm()
+        val s = settings.value
+        val targetGame = _games.value.firstOrNull { GameDetector.isFreeFirePackage(it.packageName) }
+            ?: _games.value.firstOrNull()
+        val sensiPreset = when {
+            preset.dpiBoostPct <= 0 -> com.example.model.SensiPreset.OFF
+            preset.dpiBoostPct <= 5 -> com.example.model.SensiPreset.BALANCED
+            preset.dpiBoostPct <= 10 -> com.example.model.SensiPreset.FAST_DRAG
+            else -> com.example.model.SensiPreset.ULTRA_SENSI
+        }
+        viewModelScope.launch {
+            prefs.setLastHandledRemotePresetId(preset.presetId)
+            prefs.setWeaponClass(preset.weaponClass)
+            prefs.setHeadshotFeel(preset.headshotFeel)
+            prefs.setSensiPreset(sensiPreset)
+            prefs.setCustomSensiBoostPct(preset.dpiBoostPct)
+            if (!s.fireGuideLocked) {
+                prefs.setFireGuideScalePct(preset.fireButtonPct.coerceIn(35, 65))
+            }
+            if (sensiPreset != com.example.model.SensiPreset.OFF && sensiManager.state.value.shizukuStatus == com.example.model.ShizukuStatus.READY) {
+                sensiManager.applySensiPreset(
+                    preset = sensiPreset,
+                    customBoostPct = preset.dpiBoostPct,
+                    targetGamePackage = targetGame?.packageName ?: "com.dts.freefireth",
+                    lockMaxHz = s.requestMaxRefreshRate && _deviceProfile.value.maxSupportedRefreshRateHz >= 89f,
+                    maxHzValue = _deviceProfile.value.maxSupportedRefreshRateHz,
+                    reduceAnimations = true,
+                    forceGameMode = true
+                )
+            }
+        }
+    }
+
+    fun dismissRemotePreset(presetId: String) {
+        sound.playClick()
+        viewModelScope.launch {
+            prefs.setLastHandledRemotePresetId(presetId)
+        }
+    }
+
+    fun applyAiRecommendation(
+        context: Context,
+        rec: com.example.ui.ai.AiDeviceRecommendation
+    ) {
+        sound.playConfirm()
+        val s = settings.value
+        val targetGame = _games.value.firstOrNull { GameDetector.isFreeFirePackage(it.packageName) }
+            ?: _games.value.firstOrNull()
+        val sensiPreset = when {
+            rec.recommendedDpiBoostPct <= 0 -> com.example.model.SensiPreset.OFF
+            rec.recommendedDpiBoostPct <= 5 -> com.example.model.SensiPreset.BALANCED
+            rec.recommendedDpiBoostPct <= 10 -> com.example.model.SensiPreset.FAST_DRAG
+            else -> com.example.model.SensiPreset.ULTRA_SENSI
+        }
+        viewModelScope.launch {
+            prefs.setWeaponClass(rec.recommendedWeapon)
+            prefs.setHeadshotFeel(rec.recommendedFeel)
+            prefs.setSensiPreset(sensiPreset)
+            prefs.setCustomSensiBoostPct(rec.recommendedDpiBoostPct)
+            if (!s.fireGuideLocked) {
+                prefs.setFireGuideScalePct(rec.recommendedFireBtnPct.coerceIn(35, 65))
+            }
+            if (sensiPreset != com.example.model.SensiPreset.OFF &&
+                sensiManager.state.value.shizukuStatus == com.example.model.ShizukuStatus.READY
+            ) {
+                sensiManager.applySensiPreset(
+                    preset = sensiPreset,
+                    customBoostPct = rec.recommendedDpiBoostPct,
+                    targetGamePackage = targetGame?.packageName ?: "com.dts.freefireth",
+                    lockMaxHz = s.requestMaxRefreshRate && _deviceProfile.value.maxSupportedRefreshRateHz >= 89f,
+                    maxHzValue = _deviceProfile.value.maxSupportedRefreshRateHz,
+                    reduceAnimations = true,
+                    forceGameMode = true
+                )
+            }
+            boostController.turnBoostOn(
+                targetGamePackage = targetGame?.packageName,
+                targetGameName = targetGame?.appName ?: "Free Fire",
+                requestMaxRefreshRate = s.requestMaxRefreshRate,
+                autoDndOnBoost = s.autoDndOnBoost,
+                autoDetectFreeFire = true
+            )
+            if (s.autoStartAssistant && PermissionHelper.canDrawOverlays(context)) {
+                FloatingAssistantService.start(
+                    context = context,
+                    gameName = targetGame?.appName ?: "Free Fire",
+                    gamePackage = targetGame?.packageName,
+                    panelMode = FloatingPanelMode.EXPANDED,
+                    activateBoost = true
+                )
+            }
+        }
+    }
+
     fun selectSensiPreset(preset: com.example.model.SensiPreset, applyNow: Boolean = false) {
         sound.playClick()
         viewModelScope.launch {

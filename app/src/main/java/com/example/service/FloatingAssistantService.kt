@@ -97,7 +97,7 @@ class FloatingAssistantService : Service() {
     private var fireGuidePosLoaded: Boolean = false
     private var fireZoneGuideParams: WindowManager.LayoutParams? = null
     private var fireZoneGuideLastLocked: Boolean? = null
-    private var weaponClass: com.example.model.WeaponClass = com.example.model.WeaponClass.ONE_TAP
+    private var weaponClass: com.example.model.WeaponClass = com.example.model.WeaponClass.ALL_ROUND
     private var headshotFeel: com.example.model.HeadshotFeel = com.example.model.HeadshotFeel.PRO
     private var crosshairScale: Int = 100
     private var crosshairAlpha: Int = 90
@@ -117,6 +117,11 @@ class FloatingAssistantService : Service() {
     private var edgeBarAutoShown: Boolean = false
     private var lastBannerShownPkg: String? = null
     private var lastBannerShownAtMs: Long = 0L
+
+    // In-game match / zone stopwatch state
+    private var matchTimerRunning: Boolean = false
+    private var matchTimerBaseElapsedSec: Long = 0L
+    private var matchTimerStartedAtMs: Long = 0L
 
     companion object {
         const val CHANNEL_ID = "ultra_fps_assistant_channel"
@@ -508,6 +513,23 @@ class FloatingAssistantService : Service() {
                 // X closes ONLY the visible panel — Boost & background service KEEP RUNNING!
                 hideAllOverlayViewsKeepServiceAlive(showHintToast = true)
             },
+            onToggleTimer = {
+                if (matchTimerRunning) {
+                    matchTimerBaseElapsedSec += ((System.currentTimeMillis() - matchTimerStartedAtMs) / 1000L).coerceAtLeast(0L)
+                    matchTimerRunning = false
+                } else {
+                    matchTimerStartedAtMs = System.currentTimeMillis()
+                    matchTimerRunning = true
+                }
+                refreshPanelUI()
+            },
+            onResetTimer = {
+                matchTimerRunning = false
+                matchTimerBaseElapsedSec = 0L
+                matchTimerStartedAtMs = 0L
+                Toast.makeText(this, "Match timer reset", Toast.LENGTH_SHORT).show()
+                refreshPanelUI()
+            },
             onToggleBoost = { toggleBoostState() },
             onTrim = {
                 System.gc()
@@ -602,16 +624,17 @@ class FloatingAssistantService : Service() {
                 scope.launch {
                     (application as UltraFpsApp).container.preferences.setFireGuideScalePct(nextSize)
                 }
-                fireZoneGuideView?.updateState(nextSize, fireGuideLocked)
+                fireZoneGuideView?.updateState(nextSize, fireGuideLocked, weaponClass)
                 refreshPanelUI()
             },
             onSelectWeapon = { selectedWeapon ->
                 weaponClass = selectedWeapon
                 val prof = telemetryMonitor?.readDeviceProfile()
+                val swDp = resources.configuration.smallestScreenWidthDp
                 val plan = if (prof != null) {
-                    com.example.engine.WeaponSensiEngine.calculate(prof, selectedWeapon, headshotFeel)
+                    com.example.engine.WeaponSensiEngine.calculate(prof, selectedWeapon, headshotFeel, swDp)
                 } else {
-                    com.example.engine.WeaponSensiEngine.calculate(6_000L, 60f, selectedWeapon, headshotFeel)
+                    com.example.engine.WeaponSensiEngine.calculate(6_000L, 60f, selectedWeapon, headshotFeel, swDp)
                 }
                 sensiPreset = plan.recommendedPreset
                 customSensiBoostPct = plan.recommendedBoostPct
@@ -630,17 +653,73 @@ class FloatingAssistantService : Service() {
                     app.container.sensiManager.applySensiPreset(
                         preset = plan.recommendedPreset,
                         customBoostPct = plan.recommendedBoostPct,
-                        targetGamePackage = _detectedActiveGame.value
+                        targetGamePackage = _detectedActiveGame.value,
+                        maxHzValue = prof?.maxSupportedRefreshRateHz ?: 60f
                     )
                     Toast.makeText(
                         this@FloatingAssistantService,
-                        "${selectedWeapon.shortCode}: GEN ${plan.general} • RED ${plan.redDot} • SNP ${plan.sniperScope}",
+                        "${selectedWeapon.shortCode}: Set GEN ${plan.general} • RED ${plan.redDot} in Free Fire",
                         Toast.LENGTH_SHORT
                     ).show()
-                    fireZoneGuideView?.updateState(fireGuideScalePct, fireGuideLocked)
+                    crosshairView?.updateConfig(
+                        crosshairStyle, crosshairColor, dragGuideEnabled, dragGuideHeightDp,
+                        headMarkerEnabled, crosshairScale, crosshairAlpha, weaponClass
+                    )
+                    fireZoneGuideView?.updateState(fireGuideScalePct, fireGuideLocked, weaponClass)
                     refreshPanelUI()
                     refreshBubbleUI()
                 }
+            },
+            onSelectFeel = { selectedFeel ->
+                headshotFeel = selectedFeel
+                val prof = telemetryMonitor?.readDeviceProfile()
+                val swDp = resources.configuration.smallestScreenWidthDp
+                val plan = if (prof != null) {
+                    com.example.engine.WeaponSensiEngine.calculate(prof, weaponClass, selectedFeel, swDp)
+                } else {
+                    com.example.engine.WeaponSensiEngine.calculate(6_000L, 60f, weaponClass, selectedFeel, swDp)
+                }
+                sensiPreset = plan.recommendedPreset
+                customSensiBoostPct = plan.recommendedBoostPct
+                val app = application as UltraFpsApp
+                scope.launch {
+                    app.container.preferences.setHeadshotFeel(selectedFeel)
+                    app.container.preferences.setSensiPreset(plan.recommendedPreset)
+                    app.container.preferences.setCustomSensiBoostPct(plan.recommendedBoostPct)
+                    app.container.sensiManager.applySensiPreset(
+                        preset = plan.recommendedPreset,
+                        customBoostPct = plan.recommendedBoostPct,
+                        targetGamePackage = _detectedActiveGame.value,
+                        maxHzValue = prof?.maxSupportedRefreshRateHz ?: 60f
+                    )
+                    Toast.makeText(
+                        this@FloatingAssistantService,
+                        "${selectedFeel.shortCode}: ${selectedFeel.hintEn} • GEN ${plan.general}",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    refreshPanelUI()
+                    refreshBubbleUI()
+                }
+            },
+            onCopySensi = {
+                val prof = telemetryMonitor?.readDeviceProfile()
+                val swDp = resources.configuration.smallestScreenWidthDp
+                val basePlan = if (prof != null) {
+                    com.example.engine.WeaponSensiEngine.calculate(prof, weaponClass, headshotFeel, swDp)
+                } else {
+                    com.example.engine.WeaponSensiEngine.calculate(6_000L, 60f, weaponClass, headshotFeel, swDp)
+                }
+                val balanced = com.example.engine.WeaponSensiEngine.adjustForManualDpi(basePlan, customSensiBoostPct)
+                val text = com.example.engine.WeaponSensiEngine.formatForClipboard(
+                    balanced, headshotFeel, prof?.model ?: "Device"
+                )
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("ULTRA FPS Sensitivity", text))
+                Toast.makeText(
+                    this,
+                    "Copied! Enter in Free Fire → Settings → Sensitivity",
+                    Toast.LENGTH_LONG
+                ).show()
             },
             onCycleSensi = {
                 val nextPreset = sensiPreset.next()
@@ -930,14 +1009,33 @@ class FloatingAssistantService : Service() {
         refs.tempValue.text = "${snap.batteryTempCelsius.toInt()}°C"
         refs.pingValue.text = latestPingText
 
-        // Update calibrated Free Fire 0-200 Weapon Sensi readout inside HUD
-        val prof = telemetryMonitor?.readDeviceProfile()
-        val weaponPlan = if (prof != null) {
-            com.example.engine.WeaponSensiEngine.calculate(prof, weaponClass, headshotFeel)
+        // Update in-game match/zone stopwatch
+        val totalElapsedSec = if (matchTimerRunning) {
+            matchTimerBaseElapsedSec + ((System.currentTimeMillis() - matchTimerStartedAtMs) / 1000L).coerceAtLeast(0L)
         } else {
-            com.example.engine.WeaponSensiEngine.calculate(6_000L, snap.maxRefreshRateHz, weaponClass, headshotFeel)
+            matchTimerBaseElapsedSec
         }
+        val mm = totalElapsedSec / 60L
+        val ss = totalElapsedSec % 60L
+        FloatingHudViews.styleTimerButton(
+            refs.timerButton,
+            this,
+            String.format(Locale.US, "%02d:%02d", mm, ss),
+            matchTimerRunning
+        )
+
+        // Update calibrated Free Fire 0-200 Weapon Sensi readout balanced to manual DPI %
+        val prof = telemetryMonitor?.readDeviceProfile()
+        val swDp = resources.configuration.smallestScreenWidthDp
+        val basePlan = if (prof != null) {
+            com.example.engine.WeaponSensiEngine.calculate(prof, weaponClass, headshotFeel, swDp)
+        } else {
+            com.example.engine.WeaponSensiEngine.calculate(6_000L, snap.maxRefreshRateHz, weaponClass, headshotFeel, swDp)
+        }
+        val activeDpiBoostForBalance = if (sensiPreset == com.example.model.SensiPreset.OFF) 0 else customSensiBoostPct
+        val weaponPlan = com.example.engine.WeaponSensiEngine.adjustForManualDpi(basePlan, activeDpiBoostForBalance)
         FloatingHudViews.styleWeaponButtons(this, refs.weaponButtons, weaponClass)
+        FloatingHudViews.styleFeelButtons(this, refs.feelButtons, headshotFeel)
         refs.weaponSensiRow1Text.text = "GEN ${weaponPlan.general} • RED ${weaponPlan.redDot} • 2X ${weaponPlan.scope2x}"
         refs.weaponSensiRow2Text.text = "4X ${weaponPlan.scope4x} • SNP ${weaponPlan.sniperScope} • FIRE ${weaponPlan.fireButtonSizePct}%"
         refs.weaponTipText.text = weaponPlan.quickTipEn
@@ -971,17 +1069,17 @@ class FloatingAssistantService : Service() {
             "+${customSensiBoostPct}% • $activeDpi"
         }
 
-        val borderHex = when {
+        val borderColor = when {
             snap.batteryTempCelsius >= 42f ||
                 snap.thermalLevel == ThermalLevel.SEVERE ||
-                snap.thermalLevel == ThermalLevel.CRITICAL -> FloatingHudViews.COLOR_CRIMSON
+                snap.thermalLevel == ThermalLevel.CRITICAL -> Color.parseColor(FloatingHudViews.COLOR_CRIMSON)
             snap.batteryTempCelsius >= 39f ||
                 snap.thermalLevel == ThermalLevel.MODERATE ||
-                snap.isPowerSaveMode -> FloatingHudViews.COLOR_AMBER
-            boostActive -> FloatingHudViews.COLOR_EMERALD
-            else -> FloatingHudViews.COLOR_CYAN
+                snap.isPowerSaveMode -> Color.parseColor(FloatingHudViews.COLOR_AMBER)
+            boostActive -> Color.parseColor("#8800E676")
+            else -> Color.parseColor(FloatingHudViews.COLOR_SPECULAR_RIM)
         }
-        refs.background.setStroke(dp(2), Color.parseColor(borderHex))
+        refs.background.setStroke(dp(1), borderColor)
         (refs.statusDot.background as? GradientDrawable)?.setColor(
             Color.parseColor(if (boostActive) FloatingHudViews.COLOR_EMERALD else FloatingHudViews.COLOR_TEXT_SECONDARY)
         )
@@ -1362,7 +1460,7 @@ class FloatingAssistantService : Service() {
             removeCrosshairView()
             return
         }
-        val layoutKey = "$dragGuideEnabled:$dragGuideHeightDp:$headMarkerEnabled:$crosshairOffsetYDp"
+        val layoutKey = "$dragGuideEnabled:$dragGuideHeightDp:$headMarkerEnabled:$crosshairOffsetYDp:$weaponClass"
         val existing = crosshairView
         if (existing != null && lastCrosshairLayoutKey == layoutKey) {
             existing.updateConfig(
@@ -1372,7 +1470,8 @@ class FloatingAssistantService : Service() {
                 newDragGuideHeightDp = dragGuideHeightDp,
                 newHeadMarkerEnabled = headMarkerEnabled,
                 newScalePercent = crosshairScale,
-                newAlphaPercent = crosshairAlpha
+                newAlphaPercent = crosshairAlpha,
+                newWeaponClass = weaponClass
             )
             return
         }
@@ -1388,7 +1487,8 @@ class FloatingAssistantService : Service() {
             dragGuideHeightDp = dragGuideHeightDp,
             headMarkerEnabled = headMarkerEnabled,
             scalePercent = crosshairScale,
-            alphaPercent = crosshairAlpha
+            alphaPercent = crosshairAlpha,
+            weaponClass = weaponClass
         )
         val widthPx = if (dragGuideEnabled) dp(84) else dp(52)
         val heightPx = if (dragGuideEnabled) dp(64 + dragGuideHeightDp) else dp(64)
@@ -1440,7 +1540,7 @@ class FloatingAssistantService : Service() {
         val existing = fireZoneGuideView
         val existingParams = fireZoneGuideParams
         if (existing != null && existingParams != null) {
-            existing.updateState(fireGuideScalePct, fireGuideLocked)
+            existing.updateState(fireGuideScalePct, fireGuideLocked, weaponClass)
             if (fireZoneGuideLastLocked != fireGuideLocked) {
                 existingParams.flags = flags
                 fireZoneGuideLastLocked = fireGuideLocked
@@ -1464,7 +1564,8 @@ class FloatingAssistantService : Service() {
         val view = FloatingFireZoneGuideView(
             context = this,
             fireScalePct = fireGuideScalePct,
-            isLocked = fireGuideLocked
+            isLocked = fireGuideLocked,
+            weaponClass = weaponClass
         )
         val params = WindowManager.LayoutParams(
             guideW,
@@ -1607,7 +1708,7 @@ class FloatingAssistantService : Service() {
         )
 
         val statusTitle = if (boostOn) {
-            "ULTRA FPS • Boost ON (${state?.activeProfileName ?: "Active"})"
+            "ULTRA FPS • Boost ON (${state.activeProfileName})"
         } else {
             "ULTRA FPS • Gaming HUD Ready"
         }

@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.example.R
+import com.example.model.HeadshotFeel
 import com.example.model.WeaponClass
 
 internal data class HudPanelRefs(
@@ -20,11 +21,14 @@ internal data class HudPanelRefs(
     val background: GradientDrawable,
     val statusDot: View,
     val profileText: TextView,
+    val timerButton: TextView,
     val fpsValue: TextView,
     val hzValue: TextView,
     val tempValue: TextView,
     val pingValue: TextView,
     val weaponButtons: Map<WeaponClass, TextView>,
+    val feelButtons: Map<HeadshotFeel, TextView>,
+    val copySensiButton: TextView,
     val weaponSensiRow1Text: TextView,
     val weaponSensiRow2Text: TextView,
     val weaponTipText: TextView,
@@ -68,21 +72,22 @@ internal data class HudEdgeBarRefs(
 
 internal object FloatingHudViews {
 
-    // Flagship ROG / RedMagic Cyber-Dark Palette
-    const val COLOR_GLASS_TOP = "#F6081122"
-    const val COLOR_GLASS_MID = "#F80C172E"
-    const val COLOR_GLASS_BOTTOM = "#F9040710"
-    const val COLOR_TILE_BG = "#BA0E1930"
-    const val COLOR_TILE_BORDER = "#702C4E86"
+    // Flagship Matte Carbon-Obsidian Palette (matches v2.4.0+ app shell)
+    const val COLOR_GLASS_TOP = "#F50D1117"
+    const val COLOR_GLASS_MID = "#F7121822"
+    const val COLOR_GLASS_BOTTOM = "#F9090C11"
+    const val COLOR_TILE_BG = "#E6171E2A"
+    const val COLOR_TILE_BORDER = "#2BFFFFFF"
+    const val COLOR_SPECULAR_RIM = "#38FFFFFF"
     const val COLOR_CYAN = "#00E5FF"
-    const val COLOR_BLUE = "#2979FF"
-    const val COLOR_PURPLE = "#B36BFF"
+    const val COLOR_BLUE = "#3D8BFF"
+    const val COLOR_PURPLE = "#A88BFF"
     const val COLOR_EMERALD = "#00E676"
     const val COLOR_AMBER = "#FFB300"
-    const val COLOR_CRIMSON = "#FF3D5A"
-    const val COLOR_TEXT_PRIMARY = "#F6FAFF"
-    const val COLOR_TEXT_SECONDARY = "#9BB2D4"
-    const val COLOR_VOID = "#02050B"
+    const val COLOR_CRIMSON = "#FF4B6E"
+    const val COLOR_TEXT_PRIMARY = "#F4F7FC"
+    const val COLOR_TEXT_SECONDARY = "#8D9DB5"
+    const val COLOR_VOID = "#0A0D12"
 
     fun dp(context: Context, value: Int): Int = TypedValue.applyDimension(
         TypedValue.COMPLEX_UNIT_DIP,
@@ -91,16 +96,19 @@ internal object FloatingHudViews {
     ).toInt()
 
     /**
-     * Single unified Flagship Gaming HUD Dock.
-     * - 4 distinct, clearly-labeled Weapon Tabs (1-TAP | SMG | AR | AWM) — zero hidden cycling!
-     * - Complete Free Fire OB46–OB50+ 0–200 scale readout + technique tip.
-     * - Live DPI -/+ tuner + Draggable/Lockable Fire-Button Calibrator deck.
+     * Single unified Flagship Carbon-Obsidian Floating HUD Dock (v2.6.0).
+     * - In-game match/zone stopwatch (tap Start/Pause, long-press Reset).
+     * - 4 distinct Weapon Tabs (1-TAP | SMG | AR | AWM) + 3-way Aim Miss-Fixer (STEADY | PRO | SNAP).
+     * - Clear "SET IN FREE FIRE" label + 1-tap COPY button so players know what is manual vs auto.
+     * - Live Shizuku DPI -/+ tuner + Draggable/Lockable Fire-Button Calibrator deck.
      */
     fun buildExpandedPanel(
         context: Context,
         onMinimize: () -> Unit,
         onHide: () -> Unit,
         onClosePanelOnly: () -> Unit,
+        onToggleTimer: () -> Unit,
+        onResetTimer: () -> Unit,
         onToggleBoost: () -> Unit,
         onTrim: () -> Unit,
         onPing: () -> Unit,
@@ -111,6 +119,8 @@ internal object FloatingHudViews {
         onToggleFireCalLock: () -> Unit,
         onAdjustFireCalSize: (Int) -> Unit,
         onSelectWeapon: (WeaponClass) -> Unit,
+        onSelectFeel: (HeadshotFeel) -> Unit,
+        onCopySensi: () -> Unit,
         onCycleSensi: () -> Unit,
         onDpiMinus: () -> Unit,
         onDpiPlus: () -> Unit,
@@ -125,33 +135,30 @@ internal object FloatingHudViews {
                 Color.parseColor(COLOR_GLASS_BOTTOM)
             )
         ).apply {
-            val r = dp(context, 18).toFloat()
-            val cut = dp(context, 6).toFloat()
-            cornerRadii = floatArrayOf(r, r, cut, cut, r, r, cut, cut)
-            setStroke(dp(context, 2), Color.parseColor(COLOR_CYAN))
+            cornerRadius = dp(context, 18).toFloat()
+            setStroke(dp(context, 1), Color.parseColor(COLOR_SPECULAR_RIM))
         }
 
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = bg
-            setPadding(dp(context, 11), dp(context, 9), dp(context, 11), dp(context, 9))
-            elevation = dp(context, 16).toFloat()
+            setPadding(dp(context, 11), dp(context, 9), dp(context, 11), dp(context, 8))
+            elevation = dp(context, 18).toFloat()
         }
 
-        // Top Neon Header Strip
+        // Top Header Strip with brand + stopwatch + window controls
         val headerRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
 
         val statusDot = View(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(context, 9), dp(context, 9)).apply {
-                marginEnd = dp(context, 7)
+            layoutParams = LinearLayout.LayoutParams(dp(context, 8), dp(context, 8)).apply {
+                marginEnd = dp(context, 6)
             }
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(Color.parseColor(COLOR_EMERALD))
-                setStroke(dp(context, 1), Color.parseColor(COLOR_CYAN))
             }
         }
 
@@ -161,21 +168,46 @@ internal object FloatingHudViews {
         }
 
         val brandText = TextView(context).apply {
-            text = "ULTRA FPS • PRO TURBO"
-            setTextColor(Color.parseColor(COLOR_CYAN))
+            text = "ULTRA FPS"
+            setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
             textSize = 11.5f
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-            letterSpacing = 0.09f
+            letterSpacing = 0.08f
         }
 
         val profileText = TextView(context).apply {
-            text = "Headshot Lab • 0–200 Scale"
+            text = "Game Space • Ready"
             setTextColor(Color.parseColor(COLOR_TEXT_SECONDARY))
-            textSize = 9.2f
+            textSize = 8.6f
             maxLines = 1
         }
         titleCol.addView(brandText)
         titleCol.addView(profileText)
+
+        // Match / Zone Stopwatch pill (tap Start/Pause, long-press Reset)
+        val timerBtn = TextView(context).apply {
+            text = "00:00"
+            setTextColor(Color.parseColor(COLOR_CYAN))
+            textSize = 9.2f
+            typeface = Typeface.MONOSPACE
+            gravity = Gravity.CENTER
+            setPadding(dp(context, 7), dp(context, 4), dp(context, 7), dp(context, 4))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(context, 4) }
+            background = GradientDrawable().apply {
+                cornerRadius = dp(context, 99).toFloat()
+                setColor(Color.parseColor("#1A00E5FF"))
+                setStroke(dp(context, 1), Color.parseColor("#5500E5FF"))
+            }
+            contentDescription = "Match timer: tap to start/pause, hold to reset"
+            setOnClickListener { onToggleTimer() }
+            setOnLongClickListener {
+                onResetTimer()
+                true
+            }
+        }
 
         val minBtn = iconAction(context, R.drawable.ic_hud_minimize, COLOR_CYAN, "Minimize to Bubble") { onMinimize() }
         val hideBtn = iconAction(context, R.drawable.ic_hud_hide, COLOR_PURPLE, "Hide") { onHide() }
@@ -183,32 +215,25 @@ internal object FloatingHudViews {
 
         headerRow.addView(statusDot)
         headerRow.addView(titleCol)
+        headerRow.addView(timerBtn)
         headerRow.addView(minBtn)
         headerRow.addView(hideBtn)
         headerRow.addView(closeBtn)
         root.addView(headerRow)
 
-        // Glowing Accent Divider
+        // Thin Specular Divider
         root.addView(View(context).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(context, 2)
+                dp(context, 1)
             ).apply {
-                topMargin = dp(context, 5)
+                topMargin = dp(context, 6)
                 bottomMargin = dp(context, 6)
             }
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(
-                    Color.parseColor(COLOR_CYAN),
-                    Color.parseColor(COLOR_BLUE),
-                    Color.parseColor(COLOR_PURPLE),
-                    Color.parseColor("#22B36BFF")
-                )
-            ).apply { cornerRadius = dp(context, 99).toFloat() }
+            setBackgroundColor(Color.parseColor("#24FFFFFF"))
         })
 
-        // Compact 1x4 Telemetry Strip (FPS | HZ | TEMP | PING)
+        // 1x4 Telemetry Strip (FPS | HZ | TEMP | PING)
         val telemetryStrip = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
@@ -227,7 +252,7 @@ internal object FloatingHudViews {
         telemetryStrip.addView(pingTile, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(telemetryStrip)
 
-        // WEAPON SELECTOR CARD: 4 DISTINCT BUTTONS (1-TAP | SMG | AR | AWM)
+        // WEAPON & FREE FIRE SENSITIVITY CARD (Clear MANUAL label + COPY button + Feel Tuner)
         val weaponBox = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(context, 8), dp(context, 6), dp(context, 8), dp(context, 6))
@@ -235,26 +260,69 @@ internal object FloatingHudViews {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(context, 6) }
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(Color.parseColor("#CC111D38"), Color.parseColor("#CC1B1536"))
-            ).apply {
+            background = GradientDrawable().apply {
                 cornerRadius = dp(context, 12).toFloat()
-                setStroke(dp(context, 1), Color.parseColor("#8800E5FF"))
+                setColor(Color.parseColor(COLOR_TILE_BG))
+                setStroke(dp(context, 1), Color.parseColor(COLOR_TILE_BORDER))
             }
         }
-        val weaponLabel = TextView(context).apply {
-            text = "SELECT WEAPON MODE (0–200 SCALE)"
-            setTextColor(Color.parseColor(COLOR_EMERALD))
-            textSize = 8f
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            letterSpacing = 0.06f
+
+        val weaponHeader = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(context, 4) }
         }
-        weaponBox.addView(weaponLabel)
+        val weaponLabel = TextView(context).apply {
+            text = "SET IN FREE FIRE (0–200)"
+            setTextColor(Color.parseColor(COLOR_AMBER))
+            textSize = 7.9f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            letterSpacing = 0.04f
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val copyBtn = TextView(context).apply {
+            text = "COPY"
+            setTextColor(Color.parseColor(COLOR_CYAN))
+            textSize = 7.8f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setPadding(dp(context, 7), dp(context, 3), dp(context, 7), dp(context, 3))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(context, 6).toFloat()
+                setColor(Color.parseColor("#1A00E5FF"))
+                setStroke(dp(context, 1), Color.parseColor("#5500E5FF"))
+            }
+            setOnClickListener { onCopySensi() }
+        }
+        weaponHeader.addView(weaponLabel)
+        weaponHeader.addView(copyBtn)
+        weaponBox.addView(weaponHeader)
+
+        // Featured full-width BR ALL-ROUND button + 4 specialty weapon tabs below
+        val weaponButtons = linkedMapOf<WeaponClass, TextView>()
+        val allRoundBtn = TextView(context).apply {
+            text = "★  ALL-ROUND (BR)  •  1 SETUP FOR ALL GUNS"
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor(COLOR_EMERALD))
+            textSize = 8.4f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setPadding(dp(context, 4), dp(context, 5), dp(context, 4), dp(context, 5))
+            maxLines = 1
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(context, 4) }
+            background = GradientDrawable().apply {
+                cornerRadius = dp(context, 8).toFloat()
+                setColor(Color.parseColor("#1A2230"))
+                setStroke(dp(context, 1), Color.parseColor(COLOR_TILE_BORDER))
+            }
+            setOnClickListener { onSelectWeapon(WeaponClass.ALL_ROUND) }
+        }
+        weaponButtons[WeaponClass.ALL_ROUND] = allRoundBtn
+        weaponBox.addView(allRoundBtn)
 
         val weaponBtnRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -262,16 +330,15 @@ internal object FloatingHudViews {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(context, 5) }
+            ).apply { bottomMargin = dp(context, 4) }
         }
-        val weaponButtons = linkedMapOf<WeaponClass, TextView>()
-        WeaponClass.entries.forEachIndexed { idx, wc ->
-            val btn = actionPill(context, wc.shortCode, "#13203A", COLOR_TEXT_SECONDARY, 1f, COLOR_TILE_BORDER).apply {
+        WeaponClass.entries.filter { it != WeaponClass.ALL_ROUND }.forEachIndexed { idx, wc ->
+            val btn = actionPill(context, wc.shortCode, "#1A2230", COLOR_TEXT_SECONDARY, 1f, COLOR_TILE_BORDER).apply {
                 if (idx > 0) {
                     layoutParams = (layoutParams as LinearLayout.LayoutParams).apply { marginStart = dp(context, 3) }
                 }
-                setPadding(dp(context, 3), dp(context, 5), dp(context, 3), dp(context, 5))
-                textSize = 8.8f
+                setPadding(dp(context, 2), dp(context, 5), dp(context, 2), dp(context, 5))
+                textSize = 8.6f
                 setOnClickListener { onSelectWeapon(wc) }
             }
             weaponButtons[wc] = btn
@@ -279,18 +346,47 @@ internal object FloatingHudViews {
         }
         weaponBox.addView(weaponBtnRow)
 
+        // 3-Way Aim Miss-Fixer Row directly inside HUD: STEADY | PRO | SNAP
+        val feelBtnRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(context, 5) }
+        }
+        val feelButtons = linkedMapOf<HeadshotFeel, TextView>()
+        HeadshotFeel.entries.forEachIndexed { idx, feel ->
+            val label = when (feel) {
+                HeadshotFeel.STEADY -> "STEADY"
+                HeadshotFeel.PRO -> "PRO LOCK"
+                HeadshotFeel.SNAP -> "SNAP UP"
+            }
+            val btn = actionPill(context, label, "#151C28", COLOR_TEXT_SECONDARY, 1f, COLOR_TILE_BORDER).apply {
+                if (idx > 0) {
+                    layoutParams = (layoutParams as LinearLayout.LayoutParams).apply { marginStart = dp(context, 3) }
+                }
+                setPadding(dp(context, 2), dp(context, 4), dp(context, 2), dp(context, 4))
+                textSize = 7.8f
+                setOnClickListener { onSelectFeel(feel) }
+            }
+            feelButtons[feel] = btn
+            feelBtnRow.addView(btn)
+        }
+        weaponBox.addView(feelBtnRow)
+
         val weaponSensiRow1 = TextView(context).apply {
-            text = "GEN 190 • RED 180 • 2X 156"
+            text = "GEN 190 • RED 180 • 2X 158"
             setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
-            textSize = 9.2f
+            textSize = 9.0f
             typeface = Typeface.MONOSPACE
             gravity = Gravity.CENTER
             maxLines = 1
         }
         val weaponSensiRow2 = TextView(context).apply {
-            text = "4X 144 • SNP 96 • FIRE 42%"
+            text = "4X 146 • SNP 98 • FIRE 42%"
             setTextColor(Color.parseColor(COLOR_CYAN))
-            textSize = 9.2f
+            textSize = 9.0f
             typeface = Typeface.MONOSPACE
             gravity = Gravity.CENTER
             maxLines = 1
@@ -300,9 +396,9 @@ internal object FloatingHudViews {
             ).apply { topMargin = dp(context, 2) }
         }
         val weaponTipText = TextView(context).apply {
-            text = "Chest start • Short J-drag up"
-            setTextColor(Color.parseColor(COLOR_AMBER))
-            textSize = 8.5f
+            text = "Over head? STEADY • On chest? SNAP"
+            setTextColor(Color.parseColor(COLOR_EMERALD))
+            textSize = 8.0f
             gravity = Gravity.CENTER
             maxLines = 1
             layoutParams = LinearLayout.LayoutParams(
@@ -315,7 +411,20 @@ internal object FloatingHudViews {
         weaponBox.addView(weaponTipText)
         root.addView(weaponBox)
 
-        // Live DPI & Touch Fine-Tuner Deck
+        // Live Auto System DPI Tuner Deck
+        val dpiLabel = TextView(context).apply {
+            text = "AUTO ON PHONE (SHIZUKU DPI)"
+            setTextColor(Color.parseColor(COLOR_TEXT_SECONDARY))
+            textSize = 7.4f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            letterSpacing = 0.05f
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(context, 3) }
+        }
+        root.addView(dpiLabel)
+
         val dpiContainer = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -326,8 +435,8 @@ internal object FloatingHudViews {
             ).apply { bottomMargin = dp(context, 5) }
             background = GradientDrawable().apply {
                 cornerRadius = dp(context, 10).toFloat()
-                setColor(Color.parseColor("#BD121E38"))
-                setStroke(dp(context, 1), Color.parseColor("#77B36BFF"))
+                setColor(Color.parseColor(COLOR_TILE_BG))
+                setStroke(dp(context, 1), Color.parseColor(COLOR_TILE_BORDER))
             }
         }
         val dpiMinusBtn = stepperPill(context, "DPI -", COLOR_CYAN).apply { setOnClickListener { onDpiMinus() } }
@@ -335,7 +444,7 @@ internal object FloatingHudViews {
             text = "+4% • 403"
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
-            textSize = 9.2f
+            textSize = 9.0f
             typeface = Typeface.MONOSPACE
             maxLines = 1
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f)
@@ -363,8 +472,8 @@ internal object FloatingHudViews {
             ).apply { bottomMargin = dp(context, 5) }
             background = GradientDrawable().apply {
                 cornerRadius = dp(context, 10).toFloat()
-                setColor(Color.parseColor("#CC1B1908"))
-                setStroke(dp(context, 1), Color.parseColor(COLOR_AMBER))
+                setColor(Color.parseColor("#26FFB300"))
+                setStroke(dp(context, 1), Color.parseColor("#88FFB300"))
             }
         }
         val calLockBtn = stepperPill(context, "LOCK", COLOR_AMBER).apply {
@@ -378,7 +487,7 @@ internal object FloatingHudViews {
             text = "44%"
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
-            textSize = 9.2f
+            textSize = 9.0f
             typeface = Typeface.MONOSPACE
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
@@ -400,22 +509,22 @@ internal object FloatingHudViews {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(context, 6) }
         }
-        val aimQuickBtn = actionPill(context, "AIM", "#142038", COLOR_TEXT_SECONDARY, 1f, COLOR_TILE_BORDER).apply {
+        val aimQuickBtn = actionPill(context, "AIM", COLOR_TILE_BG, COLOR_TEXT_SECONDARY, 1f, COLOR_TILE_BORDER).apply {
             setOnClickListener { onToggleAim() }
         }
-        val railQuickBtn = actionPill(context, "RAIL", "#142038", COLOR_TEXT_SECONDARY, 1f, COLOR_TILE_BORDER).apply {
+        val railQuickBtn = actionPill(context, "RAIL", COLOR_TILE_BG, COLOR_TEXT_SECONDARY, 1f, COLOR_TILE_BORDER).apply {
             layoutParams = (layoutParams as LinearLayout.LayoutParams).apply { marginStart = dp(context, 3) }
             setOnClickListener { onToggleRail() }
         }
-        val calQuickBtn = actionPill(context, "CAL", "#142038", COLOR_TEXT_SECONDARY, 0.9f, COLOR_TILE_BORDER).apply {
+        val calQuickBtn = actionPill(context, "CAL", COLOR_TILE_BG, COLOR_TEXT_SECONDARY, 0.9f, COLOR_TILE_BORDER).apply {
             layoutParams = (layoutParams as LinearLayout.LayoutParams).apply { marginStart = dp(context, 3) }
             setOnClickListener { onToggleFireCal() }
         }
-        val sensiQuickBtn = actionPill(context, "SMH", "#142038", COLOR_TEXT_SECONDARY, 1.05f, COLOR_TILE_BORDER).apply {
+        val sensiQuickBtn = actionPill(context, "SMH", COLOR_TILE_BG, COLOR_TEXT_SECONDARY, 1.05f, COLOR_TILE_BORDER).apply {
             layoutParams = (layoutParams as LinearLayout.LayoutParams).apply { marginStart = dp(context, 3) }
             setOnClickListener { onCycleSensi() }
         }
-        val dndQuickBtn = actionPill(context, "DND", "#142038", COLOR_TEXT_SECONDARY, 0.9f, COLOR_TILE_BORDER).apply {
+        val dndQuickBtn = actionPill(context, "DND", COLOR_TILE_BG, COLOR_TEXT_SECONDARY, 0.9f, COLOR_TILE_BORDER).apply {
             layoutParams = (layoutParams as LinearLayout.LayoutParams).apply { marginStart = dp(context, 3) }
             setOnClickListener { onToggleDnd() }
         }
@@ -434,15 +543,15 @@ internal object FloatingHudViews {
         val boostToggleBtn = actionPill(context, "BOOST ON", COLOR_CYAN, COLOR_VOID, 1.45f).apply {
             setOnClickListener { onToggleBoost() }
         }
-        val trimBtn = actionPill(context, "TRIM", "#182948", COLOR_CYAN, 0.85f, COLOR_CYAN).apply {
+        val trimBtn = actionPill(context, "TRIM", COLOR_TILE_BG, COLOR_CYAN, 0.85f, "#5500E5FF").apply {
             layoutParams = (layoutParams as LinearLayout.LayoutParams).apply { marginStart = dp(context, 4) }
             setOnClickListener { onTrim() }
         }
-        val pingBtn = actionPill(context, "PING", "#1F173C", COLOR_PURPLE, 0.85f, COLOR_PURPLE).apply {
+        val pingBtn = actionPill(context, "PING", COLOR_TILE_BG, COLOR_PURPLE, 0.85f, "#55A88BFF").apply {
             layoutParams = (layoutParams as LinearLayout.LayoutParams).apply { marginStart = dp(context, 4) }
             setOnClickListener { onPing() }
         }
-        val appQuickBtn = actionPill(context, "APP", "#142038", COLOR_EMERALD, 0.78f, COLOR_EMERALD).apply {
+        val appQuickBtn = actionPill(context, "APP", COLOR_TILE_BG, COLOR_EMERALD, 0.78f, "#5500E676").apply {
             layoutParams = (layoutParams as LinearLayout.LayoutParams).apply { marginStart = dp(context, 4) }
             setOnClickListener { onOpenApp() }
         }
@@ -453,10 +562,10 @@ internal object FloatingHudViews {
         root.addView(actionRow)
 
         val devCredit = TextView(context).apply {
-            text = "ULTRA FPS PRO v2.2 • BY MOHAMMAD TANVIR AHMED"
-            setTextColor(Color.parseColor("#88A9C4E4"))
-            textSize = 7.3f
-            letterSpacing = 0.05f
+            text = "ULTRA FPS v2.8 • BY MOHAMMAD TANVIR AHMED"
+            setTextColor(Color.parseColor("#668D9DB5"))
+            textSize = 7.0f
+            letterSpacing = 0.04f
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -470,11 +579,14 @@ internal object FloatingHudViews {
             background = bg,
             statusDot = statusDot,
             profileText = profileText,
+            timerButton = timerBtn,
             fpsValue = fpsVal,
             hzValue = hzVal,
             tempValue = tempVal,
             pingValue = pingVal,
             weaponButtons = weaponButtons,
+            feelButtons = feelButtons,
+            copySensiButton = copyBtn,
             weaponSensiRow1Text = weaponSensiRow1,
             weaponSensiRow2Text = weaponSensiRow2,
             weaponTipText = weaponTipText,
@@ -510,6 +622,7 @@ internal object FloatingHudViews {
         buttons.forEach { (wc, tv) ->
             val isActive = wc == selected
             val accent = when (wc) {
+                WeaponClass.ALL_ROUND -> COLOR_EMERALD
                 WeaponClass.ONE_TAP -> COLOR_CYAN
                 WeaponClass.SMG_DRAG -> COLOR_EMERALD
                 WeaponClass.AR_PRECISION -> COLOR_PURPLE
@@ -518,9 +631,41 @@ internal object FloatingHudViews {
             tv.setTextColor(Color.parseColor(if (isActive) COLOR_VOID else COLOR_TEXT_SECONDARY))
             tv.background = GradientDrawable().apply {
                 cornerRadius = dp(context, 8).toFloat()
-                setColor(Color.parseColor(if (isActive) accent else "#13203A"))
+                setColor(Color.parseColor(if (isActive) accent else "#1A2230"))
                 setStroke(dp(context, 1), Color.parseColor(if (isActive) accent else COLOR_TILE_BORDER))
             }
+        }
+    }
+
+    fun styleFeelButtons(
+        context: Context,
+        buttons: Map<HeadshotFeel, TextView>,
+        selected: HeadshotFeel
+    ) {
+        buttons.forEach { (feel, tv) ->
+            val isActive = feel == selected
+            val accent = when (feel) {
+                HeadshotFeel.STEADY -> COLOR_AMBER
+                HeadshotFeel.PRO -> COLOR_EMERALD
+                HeadshotFeel.SNAP -> COLOR_CYAN
+            }
+            tv.setTextColor(Color.parseColor(if (isActive) accent else COLOR_TEXT_SECONDARY))
+            tv.background = GradientDrawable().apply {
+                cornerRadius = dp(context, 7).toFloat()
+                setColor(Color.parseColor(if (isActive) "#262E3D" else "#141A24"))
+                setStroke(dp(context, 1), Color.parseColor(if (isActive) accent else COLOR_TILE_BORDER))
+            }
+        }
+    }
+
+    fun styleTimerButton(button: TextView, context: Context, formatted: String, isRunning: Boolean) {
+        button.text = if (isRunning) "● $formatted" else formatted
+        val accent = if (isRunning) COLOR_EMERALD else COLOR_CYAN
+        button.setTextColor(Color.parseColor(accent))
+        button.background = GradientDrawable().apply {
+            cornerRadius = dp(context, 99).toFloat()
+            setColor(Color.parseColor(if (isRunning) "#2200E676" else "#1A00E5FF"))
+            setStroke(dp(context, 1), Color.parseColor(if (isRunning) "#7700E676" else "#5500E5FF"))
         }
     }
 
@@ -537,15 +682,15 @@ internal object FloatingHudViews {
     fun buildBubbleView(context: Context): HudBubbleRefs {
         val bg = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.parseColor("#F20B1936"), Color.parseColor("#F6040812"))
+            intArrayOf(Color.parseColor("#F5141A24"), Color.parseColor("#F80A0D12"))
         ).apply {
             shape = GradientDrawable.OVAL
-            setStroke(dp(context, 2), Color.parseColor(COLOR_CYAN))
+            setStroke(dp(context, 1), Color.parseColor(COLOR_CYAN))
         }
 
         val root = FrameLayout(context).apply {
             background = bg
-            elevation = dp(context, 14).toFloat()
+            elevation = dp(context, 16).toFloat()
         }
 
         val innerRing = View(context).apply {
@@ -559,7 +704,7 @@ internal object FloatingHudViews {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(Color.TRANSPARENT)
-                setStroke(dp(context, 1), Color.parseColor("#66B36BFF"))
+                setStroke(dp(context, 1), Color.parseColor("#2AFFFFFF"))
             }
         }
         root.addView(innerRing)
@@ -575,15 +720,15 @@ internal object FloatingHudViews {
 
         val label = TextView(context).apply {
             text = "PRO"
-            setTextColor(Color.parseColor(COLOR_CYAN))
+            setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
             textSize = 11.5f
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             gravity = Gravity.CENTER
         }
         val sub = TextView(context).apply {
             text = "HUD"
-            setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
-            textSize = 8f
+            setTextColor(Color.parseColor(COLOR_CYAN))
+            textSize = 7.8f
             typeface = Typeface.MONOSPACE
             gravity = Gravity.CENTER
         }
@@ -592,7 +737,7 @@ internal object FloatingHudViews {
         root.addView(centerCol)
 
         val dot = View(context).apply {
-            layoutParams = FrameLayout.LayoutParams(dp(context, 11), dp(context, 11)).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(context, 10), dp(context, 10)).apply {
                 gravity = Gravity.TOP or Gravity.END
                 topMargin = dp(context, 4)
                 marginEnd = dp(context, 4)
@@ -612,42 +757,40 @@ internal object FloatingHudViews {
         val bg = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(
-                Color.parseColor("#F0091630"),
-                Color.parseColor("#F5111B3B"),
-                Color.parseColor("#F0050A16")
+                Color.parseColor("#F2121822"),
+                Color.parseColor("#F50C1016")
             )
         ).apply {
-            val r = dp(context, 15).toFloat()
+            val r = dp(context, 14).toFloat()
             cornerRadii = floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r)
-            setStroke(dp(context, 2), Color.parseColor(COLOR_CYAN))
+            setStroke(dp(context, 1), Color.parseColor(COLOR_SPECULAR_RIM))
         }
 
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             background = bg
-            elevation = dp(context, 14).toFloat()
+            elevation = dp(context, 16).toFloat()
             setPadding(dp(context, 5), dp(context, 8), dp(context, 4), dp(context, 8))
-            contentDescription = "Open ULTRA FPS Pro Game Turbo"
+            contentDescription = "Open ULTRA FPS Pro Game Space"
         }
 
         val glowBar = View(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(context, 4), dp(context, 46)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(context, 3), dp(context, 46)).apply {
                 bottomMargin = dp(context, 4)
             }
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(
                     Color.parseColor(COLOR_EMERALD),
-                    Color.parseColor(COLOR_CYAN),
-                    Color.parseColor(COLOR_PURPLE)
+                    Color.parseColor(COLOR_CYAN)
                 )
             ).apply { cornerRadius = dp(context, 99).toFloat() }
         }
         val tag = TextView(context).apply {
             text = "◀"
             setTextColor(Color.parseColor(COLOR_CYAN))
-            textSize = 9.5f
+            textSize = 9.0f
             gravity = Gravity.CENTER
             typeface = Typeface.DEFAULT_BOLD
         }
@@ -665,25 +808,25 @@ internal object FloatingHudViews {
         val bg = GradientDrawable(
             GradientDrawable.Orientation.LEFT_RIGHT,
             intArrayOf(
-                Color.parseColor("#F5071226"),
-                Color.parseColor("#F5141E42"),
-                Color.parseColor("#F5071226")
+                Color.parseColor("#F60D1117"),
+                Color.parseColor("#F6141C28"),
+                Color.parseColor("#F60D1117")
             )
         ).apply {
             cornerRadius = dp(context, 99).toFloat()
-            setStroke(dp(context, 2), Color.parseColor(COLOR_CYAN))
+            setStroke(dp(context, 1), Color.parseColor(COLOR_SPECULAR_RIM))
         }
 
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = bg
-            elevation = dp(context, 14).toFloat()
+            elevation = dp(context, 16).toFloat()
             setPadding(dp(context, 16), dp(context, 9), dp(context, 16), dp(context, 9))
         }
 
         val accentBar = View(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(context, 4), dp(context, 24)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(context, 3), dp(context, 24)).apply {
                 marginEnd = dp(context, 10)
             }
             background = GradientDrawable(
@@ -694,16 +837,16 @@ internal object FloatingHudViews {
 
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         val title = TextView(context).apply {
-            text = "HEADSHOT TURBO READY • BOOST ON"
-            setTextColor(Color.parseColor(COLOR_CYAN))
-            textSize = 10.5f
+            text = "GAME SPACE ACTIVE • BOOST ON"
+            setTextColor(Color.parseColor(COLOR_EMERALD))
+            textSize = 10.0f
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             letterSpacing = 0.08f
         }
         val sub = TextView(context).apply {
             text = "$gameName  •  $hzLabel  •  $sensiLabel"
             setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
-            textSize = 9.5f
+            textSize = 9.2f
             typeface = Typeface.MONOSPACE
             maxLines = 1
         }
@@ -720,8 +863,8 @@ internal object FloatingHudViews {
         button.setTextColor(Color.parseColor(if (isActive) COLOR_CRIMSON else COLOR_VOID))
         button.background = GradientDrawable().apply {
             cornerRadius = dp(context, 10).toFloat()
-            setColor(Color.parseColor(if (isActive) "#2D101B" else COLOR_CYAN))
-            if (isActive) setStroke(dp(context, 1), Color.parseColor(COLOR_CRIMSON))
+            setColor(Color.parseColor(if (isActive) "#26121A" else COLOR_CYAN))
+            if (isActive) setStroke(dp(context, 1), Color.parseColor("#88FF4B6E"))
         }
     }
 
@@ -735,8 +878,8 @@ internal object FloatingHudViews {
         button.text = label
         button.setTextColor(Color.parseColor(if (isActive) activeHex else COLOR_TEXT_SECONDARY))
         button.background = GradientDrawable().apply {
-            cornerRadius = dp(context, 9).toFloat()
-            setColor(Color.parseColor(if (isActive) "#1C2E52" else "#121D34"))
+            cornerRadius = dp(context, 8).toFloat()
+            setColor(Color.parseColor(if (isActive) "#222B3B" else COLOR_TILE_BG))
             setStroke(dp(context, 1), Color.parseColor(if (isActive) activeHex else COLOR_TILE_BORDER))
         }
     }
@@ -745,12 +888,12 @@ internal object FloatingHudViews {
         text = label
         gravity = Gravity.CENTER
         setTextColor(Color.parseColor(accentHex))
-        textSize = 9.2f
+        textSize = 8.8f
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
         setPadding(dp(context, 8), dp(context, 5), dp(context, 8), dp(context, 5))
         background = GradientDrawable().apply {
             cornerRadius = dp(context, 8).toFloat()
-            setColor(Color.parseColor("#182848"))
+            setColor(Color.parseColor("#202938"))
             setStroke(dp(context, 1), Color.parseColor(accentHex))
         }
         layoutParams = LinearLayout.LayoutParams(
@@ -766,16 +909,16 @@ internal object FloatingHudViews {
         desc: String,
         onClick: () -> Unit
     ): ImageView = ImageView(context).apply {
-        val size = dp(context, 28)
-        layoutParams = LinearLayout.LayoutParams(size, size).apply { marginStart = dp(context, 4) }
+        val size = dp(context, 26)
+        layoutParams = LinearLayout.LayoutParams(size, size).apply { marginStart = dp(context, 3) }
         setPadding(dp(context, 5), dp(context, 5), dp(context, 5), dp(context, 5))
         setImageDrawable(ContextCompat.getDrawable(context, drawableRes))
         setColorFilter(Color.parseColor(tintHex))
         contentDescription = desc
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(Color.parseColor("#88172644"))
-            setStroke(dp(context, 1), Color.parseColor("#779EB0CC"))
+            setColor(Color.parseColor("#AA1C2432"))
+            setStroke(dp(context, 1), Color.parseColor(COLOR_TILE_BORDER))
         }
         setOnClickListener { onClick() }
     }
@@ -793,20 +936,20 @@ internal object FloatingHudViews {
             background = GradientDrawable().apply {
                 cornerRadius = dp(context, 9).toFloat()
                 setColor(Color.parseColor(COLOR_TILE_BG))
-                setStroke(dp(context, 1), Color.parseColor("#552C4E86"))
+                setStroke(dp(context, 1), Color.parseColor(COLOR_TILE_BORDER))
             }
         }
         val labelView = TextView(context).apply {
             text = label
             setTextColor(Color.parseColor(accentHex))
-            textSize = 7.5f
+            textSize = 7.2f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             letterSpacing = 0.05f
         }
         val valueView = TextView(context).apply {
             text = initial
             setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
-            textSize = 10.5f
+            textSize = 10.2f
             typeface = Typeface.MONOSPACE
             maxLines = 1
         }
@@ -826,7 +969,7 @@ internal object FloatingHudViews {
         text = label
         gravity = Gravity.CENTER
         setTextColor(Color.parseColor(textHex))
-        textSize = 9.2f
+        textSize = 9.0f
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
         setPadding(dp(context, 4), dp(context, 7), dp(context, 4), dp(context, 7))
         maxLines = 1

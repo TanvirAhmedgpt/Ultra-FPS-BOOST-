@@ -167,7 +167,7 @@ object UpdateChecker {
                     )
                 }
                 match
-            } ?: return@runCatching null
+            }
 
             // Fetch the discovered HTTPS manifest asset and apply full validation
             val manifestReq = Request.Builder()

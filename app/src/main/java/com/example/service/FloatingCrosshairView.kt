@@ -8,9 +8,10 @@ import android.graphics.Path
 import android.view.View
 import com.example.model.CrosshairColor
 import com.example.model.CrosshairStyle
+import com.example.model.WeaponClass
 
 /**
- * Purely visual, non-touchable center-screen reference reticle & vertical drag-aim guide overlay.
+ * Purely visual, non-touchable center-screen reference reticle & weapon-matched drag-aim rail.
  * ZERO touch injection, ZERO Accessibility abuse, ZERO memory reading, ZERO game modification (100% ban-safe).
  */
 class FloatingCrosshairView(
@@ -21,19 +22,20 @@ class FloatingCrosshairView(
     private var dragGuideHeightDp: Int = 88,
     private var headMarkerEnabled: Boolean = true,
     private var scalePercent: Int = 100,
-    private var alphaPercent: Int = 90
+    private var alphaPercent: Int = 90,
+    private var weaponClass: WeaponClass = WeaponClass.ONE_TAP
 ) : View(context) {
 
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = withAlpha(colorSpec.argb.toInt(), alphaPercent)
-        strokeWidth = dp(2f)
+        strokeWidth = dp(1.6f)
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
     }
 
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = withAlpha(0xFF000000.toInt(), (alphaPercent * 0.72f).toInt())
-        strokeWidth = dp(3.8f)
+        color = withAlpha(0xFF000000.toInt(), (alphaPercent * 0.78f).toInt())
+        strokeWidth = dp(3.0f)
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
     }
@@ -44,35 +46,36 @@ class FloatingCrosshairView(
     }
 
     private val guideLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = withAlpha(colorSpec.argb.toInt(), (alphaPercent * 0.62f).toInt())
-        strokeWidth = dp(1.4f)
+        color = withAlpha(colorSpec.argb.toInt(), (alphaPercent * 0.52f).toInt())
+        strokeWidth = dp(1.25f)
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
-        pathEffect = DashPathEffect(floatArrayOf(dp(5f), dp(4f)), 0f)
+        pathEffect = DashPathEffect(floatArrayOf(dp(4f), dp(4f)), 0f)
     }
 
     private val guideTickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = withAlpha(colorSpec.argb.toInt(), (alphaPercent * 0.75f).toInt())
-        strokeWidth = dp(1.5f)
+        color = withAlpha(colorSpec.argb.toInt(), (alphaPercent * 0.72f).toInt())
+        strokeWidth = dp(1.35f)
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
 
     private val headBracketPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = withAlpha(colorSpec.argb.toInt(), (alphaPercent * 0.50f).toInt())
-        strokeWidth = dp(1.2f)
+        color = withAlpha(colorSpec.argb.toInt(), (alphaPercent * 0.45f).toInt())
+        strokeWidth = dp(1.1f)
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
     }
 
     private val headLockRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = withAlpha(0xFF00E676.toInt(), (alphaPercent * 0.70f).toInt())
-        strokeWidth = dp(1.3f)
+        color = withAlpha(0xFF00E676.toInt(), (alphaPercent * 0.75f).toInt())
+        strokeWidth = dp(1.2f)
         style = Paint.Style.STROKE
     }
 
     private val chevronPath = Path()
+    private val jHookPath = Path()
 
     fun updateConfig(
         newStyle: CrosshairStyle,
@@ -81,7 +84,8 @@ class FloatingCrosshairView(
         newDragGuideHeightDp: Int,
         newHeadMarkerEnabled: Boolean,
         newScalePercent: Int,
-        newAlphaPercent: Int
+        newAlphaPercent: Int,
+        newWeaponClass: WeaponClass = weaponClass
     ) {
         if (style == newStyle &&
             colorSpec == newColor &&
@@ -89,7 +93,8 @@ class FloatingCrosshairView(
             dragGuideHeightDp == newDragGuideHeightDp &&
             headMarkerEnabled == newHeadMarkerEnabled &&
             scalePercent == newScalePercent &&
-            alphaPercent == newAlphaPercent
+            alphaPercent == newAlphaPercent &&
+            weaponClass == newWeaponClass
         ) return
 
         style = newStyle
@@ -99,15 +104,16 @@ class FloatingCrosshairView(
         headMarkerEnabled = newHeadMarkerEnabled
         scalePercent = newScalePercent.coerceIn(70, 150)
         alphaPercent = newAlphaPercent.coerceIn(35, 100)
+        weaponClass = newWeaponClass
 
         val base = newColor.argb.toInt()
         strokePaint.color = withAlpha(base, alphaPercent)
-        outlinePaint.color = withAlpha(0xFF000000.toInt(), (alphaPercent * 0.72f).toInt())
+        outlinePaint.color = withAlpha(0xFF000000.toInt(), (alphaPercent * 0.78f).toInt())
         fillPaint.color = withAlpha(base, alphaPercent)
-        guideLinePaint.color = withAlpha(base, (alphaPercent * 0.62f).toInt())
-        guideTickPaint.color = withAlpha(base, (alphaPercent * 0.75f).toInt())
-        headBracketPaint.color = withAlpha(base, (alphaPercent * 0.50f).toInt())
-        headLockRingPaint.color = withAlpha(0xFF00E676.toInt(), (alphaPercent * 0.70f).toInt())
+        guideLinePaint.color = withAlpha(base, (alphaPercent * 0.52f).toInt())
+        guideTickPaint.color = withAlpha(base, (alphaPercent * 0.72f).toInt())
+        headBracketPaint.color = withAlpha(base, (alphaPercent * 0.45f).toInt())
+        headLockRingPaint.color = withAlpha(0xFF00E676.toInt(), (alphaPercent * 0.75f).toInt())
         invalidate()
     }
 
@@ -116,41 +122,64 @@ class FloatingCrosshairView(
         val cx = width / 2f
         val cy = if (dragGuideEnabled) dp(28f) else height / 2f
         val s = scalePercent / 100f
-        val gap = dp(4f) * s
-        val arm = dp(9f) * s
-        val ringR = dp(8f) * s
-        val dotR = dp(2.4f) * s
+        val gap = dp(3.8f) * s
+        val arm = dp(8.5f) * s
+        val ringR = dp(7.6f) * s
+        val dotR = dp(2.1f) * s
 
-        // Subtle Head-Zone Lock Target Ring slightly above center reticle:
-        // keeps player resting the main reticle at upper chest/neck before dragging up
+        // Weapon-matched Head-Zone elevation ring (kept super subtle so enemy heads stay unobstructed)
         if (headMarkerEnabled) {
-            val headY = (cy - dp(15f) * s).coerceAtLeast(dp(7f))
-            val headR = dp(4.2f) * s
-            canvas.drawCircle(cx, headY, headR, headLockRingPaint)
-            canvas.drawPoint(cx, headY, fillPaint)
-            canvas.drawLine(cx, headY + headR + dp(1.5f), cx, cy - dp(4f) * s, headBracketPaint)
+            val headOffset = when (weaponClass) {
+                WeaponClass.ALL_ROUND -> dp(13.8f) * s
+                WeaponClass.ONE_TAP -> dp(14.5f) * s
+                WeaponClass.SMG_DRAG -> dp(13.5f) * s
+                WeaponClass.AR_PRECISION -> dp(12f) * s
+                WeaponClass.AWM_SNIPER -> dp(0f) // Sniper shoots straight center — no elevated ring!
+            }
+            if (headOffset > 0f) {
+                val headY = (cy - headOffset).coerceAtLeast(dp(6f))
+                val headR = dp(3.8f) * s
+                canvas.drawCircle(cx, headY, headR, headLockRingPaint)
+                canvas.drawCircle(cx, headY, dp(1.0f) * s, fillPaint)
+                canvas.drawLine(cx, headY + headR + dp(1.5f), cx, cy - dp(4.5f) * s, headBracketPaint)
+            }
         }
 
-        // Optional purely-visual Drag-Head alignment rail (below crosshair)
-        if (dragGuideEnabled) {
+        // Weapon-matched tactical drag rail
+        if (dragGuideEnabled && weaponClass != WeaponClass.AWM_SNIPER) {
+            val effectiveHeightDp = when (weaponClass) {
+                WeaponClass.ALL_ROUND -> (dragGuideHeightDp * 0.85f).coerceIn(48f, 108f)
+                WeaponClass.ONE_TAP -> (dragGuideHeightDp * 0.78f).coerceIn(44f, 96f)
+                WeaponClass.SMG_DRAG -> dragGuideHeightDp.toFloat().coerceIn(56f, 128f)
+                WeaponClass.AR_PRECISION -> (dragGuideHeightDp * 0.56f).coerceIn(36f, 72f)
+                WeaponClass.AWM_SNIPER -> 0f
+            }
             val railStartY = cy + dp(12f) * s
-            val railEndY = (railStartY + dp(dragGuideHeightDp.toFloat())).coerceAtMost(height - dp(6f))
+            val railEndY = (railStartY + dp(effectiveHeightDp)).coerceAtMost(height - dp(6f))
 
-            // Subtle horizontal head-level framing wings
-            val wingGap = dp(18f) * s
-            val wingLen = dp(10f) * s
+            // Clean open side framing wings
+            val wingGap = dp(17f) * s
+            val wingLen = dp(7.5f) * s
             canvas.drawLine(cx - wingGap - wingLen, cy, cx - wingGap, cy, headBracketPaint)
             canvas.drawLine(cx + wingGap, cy, cx + wingGap + wingLen, cy, headBracketPaint)
 
-            // Vertical dashed straight-drag guide line
-            canvas.drawLine(cx, railStartY, cx, railEndY, guideLinePaint)
+            if (weaponClass == WeaponClass.ONE_TAP) {
+                // Crisp subtle J-hook curve hint at bottom of rail for 1-tap flicks
+                jHookPath.reset()
+                jHookPath.moveTo(cx + dp(7f) * s, railEndY - dp(3f))
+                jHookPath.quadTo(cx + dp(3f) * s, railEndY + dp(4f), cx, railEndY - dp(6f))
+                jHookPath.lineTo(cx, railStartY)
+                canvas.drawPath(jHookPath, guideLinePaint)
+            } else {
+                canvas.drawLine(cx, railStartY, cx, railEndY, guideLinePaint)
+            }
 
-            // Upward chevron direction ticks for muscle-memory vertical drag
-            val step = dp(24f)
-            var y = railEndY - dp(8f)
-            while (y > railStartY + dp(8f)) {
-                val cw = dp(5.2f) * s
-                val ch = dp(4.2f) * s
+            // Upward chevron direction ticks
+            val step = if (weaponClass == WeaponClass.SMG_DRAG) dp(22f) else dp(28f)
+            var y = railEndY - dp(10f)
+            while (y > railStartY + dp(6f)) {
+                val cw = dp(4.5f) * s
+                val ch = dp(3.6f) * s
                 chevronPath.reset()
                 chevronPath.moveTo(cx - cw, y + ch)
                 chevronPath.lineTo(cx, y)
@@ -159,25 +188,24 @@ class FloatingCrosshairView(
                 y -= step
             }
 
-            // Small anchor dot at bottom of drag rail
-            canvas.drawCircle(cx, railEndY, dp(2.2f) * s, guideTickPaint)
+            canvas.drawCircle(cx, railEndY, dp(1.8f) * s, guideTickPaint)
         }
 
-        // Main center reticle
+        // Main center reticle (clean carbon-sharp precision strokes)
         when (style) {
             CrosshairStyle.DOT -> {
                 outlinePaint.style = Paint.Style.FILL
-                canvas.drawCircle(cx, cy, dotR + dp(1.2f), outlinePaint)
+                canvas.drawCircle(cx, cy, dotR + dp(1.0f), outlinePaint)
                 canvas.drawCircle(cx, cy, dotR, fillPaint)
                 outlinePaint.style = Paint.Style.STROKE
             }
             CrosshairStyle.RING -> {
                 canvas.drawCircle(cx, cy, ringR, outlinePaint)
                 canvas.drawCircle(cx, cy, ringR, strokePaint)
-                canvas.drawCircle(cx, cy, dp(1.8f) * s, fillPaint)
+                canvas.drawCircle(cx, cy, dp(1.5f) * s, fillPaint)
             }
             CrosshairStyle.PRECISION -> {
-                // T-shaped headshot-friendly open top reticle (unobstructed view of enemy head)
+                // Open-top T-reticle (leaves enemy head fully visible)
                 val segs = listOf(
                     floatArrayOf(cx - gap - arm, cy, cx - gap, cy),
                     floatArrayOf(cx + gap, cy, cx + gap + arm, cy),
@@ -187,7 +215,7 @@ class FloatingCrosshairView(
                     canvas.drawLine(seg[0], seg[1], seg[2], seg[3], outlinePaint)
                     canvas.drawLine(seg[0], seg[1], seg[2], seg[3], strokePaint)
                 }
-                canvas.drawCircle(cx, cy, dp(1.9f) * s, fillPaint)
+                canvas.drawCircle(cx, cy, dp(1.6f) * s, fillPaint)
             }
             CrosshairStyle.CROSS -> {
                 val segments = listOf(
@@ -200,7 +228,7 @@ class FloatingCrosshairView(
                     canvas.drawLine(seg[0], seg[1], seg[2], seg[3], outlinePaint)
                     canvas.drawLine(seg[0], seg[1], seg[2], seg[3], strokePaint)
                 }
-                canvas.drawCircle(cx, cy, dp(1.4f) * s, fillPaint)
+                canvas.drawCircle(cx, cy, dp(1.25f) * s, fillPaint)
             }
         }
     }

@@ -411,9 +411,93 @@ fun MonitorScreen(
 }
 
 @Composable
+private fun PostMatchReportCard(
+    languageMode: LanguageMode,
+    latestSession: BoostSessionEntity,
+    liveTelemetry: LiveTelemetry
+) {
+    val ramGainMb = latestSession.afterAvailRamMb - latestSession.beforeAvailRamMb
+    val peakTemp = maxOf(latestSession.afterTempC, liveTelemetry.batteryTempCelsius)
+    val pingVal = liveTelemetry.networkPingMs ?: latestSession.afterPingMs
+
+    val (tempLabel, tempColor) = when {
+        peakTemp <= 37.5f -> localizedText(languageMode, "COOL", "ঠান্ডা") to EmeraldSafe
+        peakTemp <= 41.0f -> localizedText(languageMode, "WARM", "সামান্য গরম") to AmberWarm
+        else -> localizedText(languageMode, "HOT RISK", "অতিরিক্ত গরম") to CrimsonAlert
+    }
+    val (pingLabel, pingColor) = when {
+        pingVal == null -> localizedText(languageMode, "UNTESTED", "পরীক্ষা হয়নি") to TextSecondary
+        pingVal <= 55 -> "OPTIMAL (${pingVal}ms)" to EmeraldSafe
+        pingVal <= 95 -> "GOOD (${pingVal}ms)" to AmberWarm
+        else -> "LAG RISK (${pingVal}ms)" to CrimsonAlert
+    }
+    val tipText = when {
+        peakTemp >= 41.0f -> localizedText(
+            languageMode,
+            "Temp is high (${peakTemp}°C). Rest 5 min, unplug charger, and use Smooth graphics.",
+            "তাপমাত্রা বেশি (${peakTemp}°C)। ৫ মিনিট বিরতি নিন, চার্জ খুলে খেলুন ও Smooth গ্রাফিক্স দিন।"
+        )
+        pingVal != null && pingVal > 95 -> localizedText(
+            languageMode,
+            "High ping (${pingVal}ms). Switch to closer Wi-Fi/5G or turn off background downloads.",
+            "পিং বেশি (${pingVal}ms)। ভালো Wi-Fi/4G/5G ব্যবহার করুন ও ব্যাকগ্রাউন্ড ডাউনলোড বন্ধ রাখুন।"
+        )
+        else -> localizedText(
+            languageMode,
+            "Great stability! RAM headroom & thermals look match-ready for smooth headshots.",
+            "চমৎকার পারফরম্যান্স! RAM ও তাপমাত্রা একদম খেলার জন্য উপযোগী আছে।"
+        )
+    }
+
+    HudPanel(
+        borderColor = EmeraldSafe.copy(alpha = 0.65f),
+        accentGlow = ElectricCyan
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = localizedText(languageMode, "POST-MATCH REPORT", "ম্যাচ-পরবর্তী রিপোর্ট"),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = ElectricCyan
+            )
+            StatusPill(text = latestSession.targetGameName.take(18), color = EmeraldSafe)
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            MetricMini(
+                label = localizedText(languageMode, "RAM Gain", "RAM বৃদ্ধি"),
+                value = if (ramGainMb >= 0) "+${ramGainMb} MB" else "${ramGainMb} MB"
+            )
+            MetricMini(
+                label = localizedText(languageMode, "Thermal", "তাপমাত্রা"),
+                value = "$tempLabel (${String.format(Locale.US, "%.1f", peakTemp)}°C)"
+            )
+            MetricMini(
+                label = localizedText(languageMode, "Ping", "পিং"),
+                value = pingLabel
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = tipText,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (tempColor == CrimsonAlert || pingColor == CrimsonAlert) AmberWarm else TextSecondary
+        )
+    }
+}
+
+@Composable
 private fun MetricMini(label: String, value: String) {
     Column {
         Text(text = label, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
         Text(text = value, style = MaterialTheme.typography.labelMedium, color = TextPrimary, fontWeight = FontWeight.Bold)
     }
 }
+

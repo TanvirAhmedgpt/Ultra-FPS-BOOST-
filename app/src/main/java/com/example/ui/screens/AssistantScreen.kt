@@ -393,27 +393,47 @@ fun AssistantScreen(
                                 "PING", telemetry.networkPingMs?.let { "${it}ms" } ?: "--"
                             )
                             Spacer(modifier = Modifier.height(4.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                com.example.model.WeaponClass.entries.forEach { wc ->
-                                    val selected = wc == settings.weaponClass
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(5.dp))
-                                            .background(if (selected) ElectricCyan else HudCardElevated)
-                                            .padding(vertical = 2.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = wc.shortCode,
-                                            fontSize = 7.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (selected) VoidBlack else TextSecondary
-                                        )
-                                    }
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                val allSel = settings.weaponClass == com.example.model.WeaponClass.ALL_ROUND
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(if (allSel) EmeraldSafe else HudCardElevated)
+                                        .padding(vertical = 2.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "★ ALL-ROUND (BR)",
+                                        fontSize = 7.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (allSel) VoidBlack else TextSecondary
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    com.example.model.WeaponClass.entries
+                                        .filter { it != com.example.model.WeaponClass.ALL_ROUND }
+                                        .forEach { wc ->
+                                            val selected = wc == settings.weaponClass
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(5.dp))
+                                                    .background(if (selected) ElectricCyan else HudCardElevated)
+                                                    .padding(vertical = 2.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = wc.shortCode,
+                                                    fontSize = 7.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (selected) VoidBlack else TextSecondary
+                                                )
+                                            }
+                                        }
                                 }
                             }
                             Spacer(modifier = Modifier.height(3.dp))

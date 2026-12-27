@@ -70,6 +70,11 @@ fun BoostScreen(
     onSelectWeapon: (com.example.model.WeaponClass) -> Unit = {},
     onSelectFeel: (com.example.model.HeadshotFeel) -> Unit = {},
     onActivateHeadshotMode: (com.example.model.WeaponClass) -> Unit = {},
+    aiAdvisorState: com.example.ui.ai.AiAdvisorUiState = com.example.ui.ai.AiAdvisorUiState.Idle,
+    aiCoachState: com.example.ui.ai.AiCoachChatState = com.example.ui.ai.AiCoachChatState.Idle,
+    onAnalyzeWithAi: () -> Unit = {},
+    onApplyAiRecommendation: (com.example.ui.ai.AiDeviceRecommendation) -> Unit = {},
+    onAskAiCoach: (String) -> Unit = {},
     onOpenSetupGuide: () -> Unit,
     onOpenDeveloper: () -> Unit = {},
     onBack: () -> Unit,
@@ -100,6 +105,19 @@ fun BoostScreen(
                     languageMode = languageMode,
                     boostState = boostState,
                     onToggleBoost = onToggleBoost
+                )
+            }
+
+            item {
+                com.example.ui.components.AiDeviceAdvisorCard(
+                    languageMode = languageMode,
+                    deviceProfile = deviceProfile,
+                    deviceTier = adaptivePlan.tier,
+                    advisorState = aiAdvisorState,
+                    coachState = aiCoachState,
+                    onAnalyzeClick = onAnalyzeWithAi,
+                    onApplyRecommendation = onApplyAiRecommendation,
+                    onAskCoach = onAskAiCoach
                 )
             }
 
@@ -185,7 +203,8 @@ fun BoostScreen(
                     selectedFeel = settings.headshotFeel,
                     onSelectWeapon = onSelectWeapon,
                     onSelectFeel = onSelectFeel,
-                    onActivateHeadshotMode = onActivateHeadshotMode
+                    onActivateHeadshotMode = onActivateHeadshotMode,
+                    manualDpiBoostPct = if (settings.sensiPreset == com.example.model.SensiPreset.OFF) 0 else settings.customSensiBoostPct
                 )
             }
 

@@ -22,7 +22,9 @@ import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -87,6 +89,27 @@ import com.example.data.remote.OWNER_EMAIL
 import com.example.data.remote.OwnerAnalyticsSummary
 import com.example.model.DeviceTier
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.layout.heightIn
+import com.example.data.remote.AppUserRecord
+import com.example.model.HeadshotFeel
+import com.example.model.WeaponClass
+import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.SpecularRim
+import kotlin.math.roundToInt
+
 @Composable
 fun AdminDashboardScreen(
     languageMode: LanguageMode,
@@ -94,6 +117,13 @@ fun AdminDashboardScreen(
     isVerifiedOwnerEmail: Boolean,
     signedInEmail: String,
     analyticsState: AnalyticsUiState<OwnerAnalyticsSummary>,
+    ownerActionMessage: String? = null,
+    developerAiSuggestState: com.example.ui.ai.DeveloperAiSuggestState = com.example.ui.ai.DeveloperAiSuggestState.Idle,
+    onAiSuggestForCustomer: (AppUserRecord) -> Unit = {},
+    onResetDeveloperAiSuggest: () -> Unit = {},
+    onClearOwnerActionMessage: () -> Unit = {},
+    onSetUserBlocked: (targetUid: String, blocked: Boolean, reason: String) -> Unit = { _, _, _ -> },
+    onPushRemotePreset: (targetUid: String, WeaponClass, HeadshotFeel, dpiPct: Int, firePct: Int, note: String) -> Unit = { _, _, _, _, _, _ -> },
     onSignOut: () -> Unit,
     onRefreshStatus: () -> Unit,
     onVerifyOwnerToken: (String) -> Unit,
@@ -106,6 +136,15 @@ fun AdminDashboardScreen(
     var tokenInput by remember { mutableStateOf("") }
     var notesInput by remember { mutableStateOf("ULTRA FPS v${BuildConfig.VERSION_NAME} verified release.") }
     var mandatoryToggle by remember { mutableStateOf(false) }
+    var blockTargetUser by remember { mutableStateOf<AppUserRecord?>(null) }
+    var presetTargetUser by remember { mutableStateOf<AppUserRecord?>(null) }
+
+    LaunchedEffect(ownerActionMessage) {
+        if (!ownerActionMessage.isNullOrBlank()) {
+            Toast.makeText(context, ownerActionMessage, Toast.LENGTH_LONG).show()
+            onClearOwnerActionMessage()
+        }
+    }
 
     LaunchedEffect(Unit) {
         if (state.serverReachable == null && !state.isLoading) {
@@ -244,10 +283,10 @@ fun AdminDashboardScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    StatMini("Total Users", "${summary.totalUsers}")
-                                    StatMini("Online (15m)", "${summary.activeNowUsers}")
-                                    StatMini("Today (24h)", "${summary.activeTodayUsers}")
-                                    StatMini("Total Boosts", "${summary.totalBoosts}")
+                                    StatMini("Users", "${summary.totalUsers}")
+                                    StatMini("Online", "${summary.activeNowUsers}")
+                                    StatMini("Blocked", "${summary.blockedUsers}")
+                                    StatMini("Boosts", "${summary.totalBoosts}")
                                 }
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Text(
@@ -385,6 +424,83 @@ fun AdminDashboardScreen(
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
+                                                }
+
+                                                if (rec.isBlocked) {
+                                                    StatusPill(
+                                                        text = "BLOCKED${if (rec.blockReason.isNotBlank()) " • ${rec.blockReason.take(28)}" else ""}",
+                                                        color = CrimsonAlert
+                                                    )
+                                                }
+                                                if (rec.remoteWeapon.isNotBlank()) {
+                                                    Text(
+                                                        text = "Pushed preset: ${rec.remoteWeapon} • ${rec.remoteFeel} • DPI +${rec.remoteDpiPct}% • Fire ${rec.remoteFirePct}%",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = ElectricCyan,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+
+                                                val isOwnerRow = rec.userEmail.equals(OWNER_EMAIL, ignoreCase = true)
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(top = 4.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    OutlinedButton(
+                                                        onClick = { presetTargetUser = rec },
+                                                        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.65f)),
+                                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ElectricCyan),
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .heightIn(min = 48.dp)
+                                                            .testTag("admin_send_preset_${rec.userId}")
+                                                    ) {
+                                                        Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(15.dp))
+                                                        Spacer(modifier = Modifier.width(5.dp))
+                                                        Text("Send Preset", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                    }
+
+                                                    if (!isOwnerRow) {
+                                                        OutlinedButton(
+                                                            onClick = {
+                                                                if (rec.isBlocked) {
+                                                                    onSetUserBlocked(rec.userId, false, "")
+                                                                } else {
+                                                                    blockTargetUser = rec
+                                                                }
+                                                            },
+                                                            border = BorderStroke(
+                                                                1.dp,
+                                                                if (rec.isBlocked) EmeraldSafe.copy(alpha = 0.7f) else CrimsonAlert.copy(alpha = 0.7f)
+                                                            ),
+                                                            colors = ButtonDefaults.outlinedButtonColors(
+                                                                contentColor = if (rec.isBlocked) EmeraldSafe else CrimsonAlert
+                                                            ),
+                                                            shape = RoundedCornerShape(10.dp),
+                                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .heightIn(min = 48.dp)
+                                                                .testTag("admin_block_toggle_${rec.userId}")
+                                                        ) {
+                                                            Icon(
+                                                                if (rec.isBlocked) Icons.Rounded.CheckCircle else Icons.Rounded.Block,
+                                                                contentDescription = null,
+                                                                modifier = Modifier.size(15.dp)
+                                                            )
+                                                            Spacer(modifier = Modifier.width(5.dp))
+                                                            Text(
+                                                                text = if (rec.isBlocked) "Unblock" else "Block User",
+                                                                fontSize = 11.sp,
+                                                                fontWeight = FontWeight.Bold
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
@@ -621,7 +737,7 @@ fun AdminDashboardScreen(
                         },
                         border = BorderStroke(1.dp, HudBorder)
                     ) {
-                        Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("GitHub")
                     }
@@ -669,6 +785,378 @@ fun AdminDashboardScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    val targetToBlock = blockTargetUser
+    if (targetToBlock != null) {
+        BlockUserDialog(
+            user = targetToBlock,
+            languageMode = languageMode,
+            onDismiss = { blockTargetUser = null },
+            onConfirmBlock = { reason ->
+                onSetUserBlocked(targetToBlock.userId, true, reason)
+                blockTargetUser = null
+            }
+        )
+    }
+
+    val targetForPreset = presetTargetUser
+    if (targetForPreset != null) {
+        SendRemotePresetDialog(
+            user = targetForPreset,
+            languageMode = languageMode,
+            aiSuggestState = developerAiSuggestState,
+            onRequestAiSuggest = { onAiSuggestForCustomer(targetForPreset) },
+            onDismiss = {
+                onResetDeveloperAiSuggest()
+                presetTargetUser = null
+            },
+            onSend = { weapon, feel, dpiPct, firePct, note ->
+                onPushRemotePreset(targetForPreset.userId, weapon, feel, dpiPct, firePct, note)
+                onResetDeveloperAiSuggest()
+                presetTargetUser = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun BlockUserDialog(
+    user: AppUserRecord,
+    languageMode: LanguageMode,
+    onDismiss: () -> Unit,
+    onConfirmBlock: (String) -> Unit
+) {
+    var reason by remember { mutableStateOf("") }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            shape = RoundedCornerShape(22.dp),
+            color = ObsidianSurface,
+            border = BorderStroke(1.dp, CrimsonAlert.copy(alpha = 0.6f))
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = localizedText(languageMode, "Block User Access", "ইউজার ব্লক করুন"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = CrimsonAlert
+                )
+                Text(
+                    text = "${user.userEmail.ifBlank { user.deviceModel }} • ${user.manufacturer} ${user.deviceModel}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+                OutlinedTextField(
+                    value = reason,
+                    onValueChange = { reason = it.take(160) },
+                    label = { Text("Reason (optional)") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = CrimsonAlert,
+                        unfocusedBorderColor = SpecularRim,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        border = BorderStroke(1.dp, SpecularRim),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Text("Cancel", color = TextSecondary)
+                    }
+                    Button(
+                        onClick = { onConfirmBlock(reason) },
+                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonAlert, contentColor = TextPrimary),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Text("Block Now", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SendRemotePresetDialog(
+    user: AppUserRecord,
+    languageMode: LanguageMode,
+    aiSuggestState: com.example.ui.ai.DeveloperAiSuggestState = com.example.ui.ai.DeveloperAiSuggestState.Idle,
+    onRequestAiSuggest: () -> Unit = {},
+    onDismiss: () -> Unit,
+    onSend: (WeaponClass, HeadshotFeel, Int, Int, String) -> Unit
+) {
+    var weapon by remember { mutableStateOf(WeaponClass.ALL_ROUND) }
+    var feel by remember { mutableStateOf(HeadshotFeel.PRO) }
+    var dpiPct by remember { mutableIntStateOf(6) }
+    var firePct by remember { mutableIntStateOf(44) }
+    var note by remember { mutableStateOf("Best tuned setup for your phone!") }
+
+    LaunchedEffect(aiSuggestState) {
+        if (aiSuggestState is com.example.ui.ai.DeveloperAiSuggestState.Success) {
+            val s = aiSuggestState.suggestion
+            weapon = s.weaponClass
+            feel = s.headshotFeel
+            dpiPct = s.dpiBoostPct.coerceIn(0, 20)
+            firePct = s.fireButtonPct.coerceIn(35, 65)
+            if (s.messageForUser.isNotBlank()) {
+                note = s.messageForUser.take(1500)
+            }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            shape = RoundedCornerShape(22.dp),
+            color = ObsidianSurface,
+            border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.65f))
+        ) {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 660.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = localizedText(languageMode, "Push Recommended Preset", "ইউজারকে রেকমেন্ডেড সেটিং পাঠান"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = ElectricCyan
+                )
+                Text(
+                    text = "${user.manufacturer} ${user.deviceModel} • ${user.deviceTier} • ${user.ramMb / 1024}GB • ${user.maxHz}Hz • ${user.userEmail.ifBlank { user.deviceModel }}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+
+                Button(
+                    onClick = onRequestAiSuggest,
+                    enabled = aiSuggestState !is com.example.ui.ai.DeveloperAiSuggestState.Loading,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PlasmaPurple,
+                        contentColor = TextPrimary
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("admin_ai_suggest_button")
+                ) {
+                    if (aiSuggestState is com.example.ui.ai.DeveloperAiSuggestState.Loading) {
+                        CircularProgressIndicator(
+                            color = TextPrimary,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("AI ফোন বিশ্লেষণ করছে...", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    } else {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = localizedText(
+                                languageMode,
+                                "AI Suggest Best Setup For This Phone",
+                                "AI দিয়ে এই ফোনের সেরা সেটিং ও মেসেজ তৈরি করুন"
+                            ),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                when (aiSuggestState) {
+                    is com.example.ui.ai.DeveloperAiSuggestState.Error -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(CrimsonAlert.copy(alpha = 0.14f))
+                                .border(1.dp, CrimsonAlert.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                .padding(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = CrimsonAlert, modifier = Modifier.size(16.dp))
+                            Text(aiSuggestState.message, style = MaterialTheme.typography.labelSmall, color = CrimsonAlert)
+                        }
+                    }
+                    is com.example.ui.ai.DeveloperAiSuggestState.Success -> {
+                        val s = aiSuggestState.suggestion
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(PlasmaPurple.copy(alpha = 0.14f))
+                                .border(1.dp, PlasmaPurple.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "ডেভেলপার AI সাজেশন (আপনার জন্য)",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = ElectricCyan
+                            )
+                            Text(
+                                text = s.developerBriefBn.ifBlank { "এই ফোনের স্পেক অনুযায়ী নিচের সেটিং ও নির্দেশনা তৈরি করা হয়েছে। রিভিউ করে ১-ট্যাপে পাঠিয়ে দিন।" },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = "GEN ${s.general} • RED ${s.redDot} • 2X ${s.scope2x} • 4X ${s.scope4x} • AWM ${s.sniperScope} • ${s.graphicsPreset}",
+                                fontFamily = JetBrainsMonoFamily,
+                                fontSize = 10.sp,
+                                color = EmeraldSafe
+                            )
+                        }
+                    }
+                    else -> Unit
+                }
+
+                HorizontalDivider(color = SpecularRim)
+
+                Text("Weapon Mode", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                OutlinedButton(
+                    onClick = { weapon = WeaponClass.ALL_ROUND },
+                    border = BorderStroke(1.dp, if (weapon == WeaponClass.ALL_ROUND) EmeraldSafe else SpecularRim),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (weapon == WeaponClass.ALL_ROUND) EmeraldSafe.copy(alpha = 0.2f) else VoidBlack.copy(alpha = 0.4f),
+                        contentColor = if (weapon == WeaponClass.ALL_ROUND) EmeraldSafe else TextSecondary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                ) {
+                    Text("★ BR ALL-ROUND", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    WeaponClass.entries.filter { it != WeaponClass.ALL_ROUND }.forEach { w ->
+                        val sel = weapon == w
+                        OutlinedButton(
+                            onClick = { weapon = w },
+                            border = BorderStroke(1.dp, if (sel) ElectricCyan else SpecularRim),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (sel) ElectricCyan.copy(alpha = 0.2f) else VoidBlack.copy(alpha = 0.4f),
+                                contentColor = if (sel) ElectricCyan else TextSecondary
+                            ),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                        ) {
+                            Text(w.shortCode, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                Text("Headshot Feel", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    HeadshotFeel.entries.forEach { f ->
+                        val sel = feel == f
+                        OutlinedButton(
+                            onClick = { feel = f },
+                            border = BorderStroke(1.dp, if (sel) EmeraldSafe else SpecularRim),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (sel) EmeraldSafe.copy(alpha = 0.2f) else VoidBlack.copy(alpha = 0.4f),
+                                contentColor = if (sel) EmeraldSafe else TextSecondary
+                            ),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                        ) {
+                            Text(f.shortCode, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                Text("Shizuku DPI Boost: +$dpiPct%", style = MaterialTheme.typography.labelSmall, color = AmberWarm)
+                Slider(
+                    value = dpiPct.toFloat(),
+                    onValueChange = { dpiPct = it.roundToInt().coerceIn(0, 20) },
+                    valueRange = 0f..20f,
+                    colors = SliderDefaults.colors(thumbColor = AmberWarm, activeTrackColor = AmberWarm)
+                )
+
+                Text("Fire Button Size: $firePct%", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
+                Slider(
+                    value = firePct.toFloat(),
+                    onValueChange = { firePct = it.roundToInt().coerceIn(35, 65) },
+                    valueRange = 35f..65f,
+                    colors = SliderDefaults.colors(thumbColor = ElectricCyan, activeTrackColor = ElectricCyan)
+                )
+
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it.take(1500) },
+                    label = { Text("Full Setup Message for User (${note.length}/1500)") },
+                    minLines = 4,
+                    maxLines = 9,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = ElectricCyan,
+                        unfocusedBorderColor = SpecularRim,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        border = BorderStroke(1.dp, SpecularRim),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Text("Cancel", color = TextSecondary)
+                    }
+                    Button(
+                        onClick = { onSend(weapon, feel, dpiPct, firePct, note) },
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldSafe, contentColor = VoidBlack),
+                        modifier = Modifier
+                            .weight(1.2f)
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Text("Send Preset", fontWeight = FontWeight.Bold)
                     }
                 }
             }

@@ -23,6 +23,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+import com.example.data.remote.UserControlState
+import com.example.model.HeadshotFeel
+import com.example.model.WeaponClass
+
 class OwnerAnalyticsViewModel(
     private val repository: UserAnalyticsRepository,
     val currentUserId: String,
@@ -35,6 +39,26 @@ class OwnerAnalyticsViewModel(
 
     private val _currentDeviceNetwork = MutableStateFlow(DeviceNetworkInfo())
     val currentDeviceNetwork: StateFlow<DeviceNetworkInfo> = _currentDeviceNetwork.asStateFlow()
+
+    private val _ownerActionMessage = MutableStateFlow<String?>(null)
+    val ownerActionMessage: StateFlow<String?> = _ownerActionMessage.asStateFlow()
+
+    // Real-time own control state (never blocks verified owner account)
+    val myControlState: StateFlow<UserControlState> =
+        if (currentUserId.isBlank() || isVerifiedOwner) {
+            flowOf(UserControlState()).stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000L),
+                initialValue = UserControlState()
+            )
+        } else {
+            repository.observeMyControlState(currentUserId)
+                .stateIn(
+                    scope = viewModelScope,
+                    started = SharingStarted.WhileSubscribed(5_000L),
+                    initialValue = UserControlState()
+                )
+        }
 
     init {
         refreshDeviceNetwork(forceRefresh = false)
@@ -115,6 +139,50 @@ class OwnerAnalyticsViewModel(
         }
     }
 
+    fun setUserBlocked(targetUid: String, blocked: Boolean, reason: String) {
+        if (!isVerifiedOwner) return
+        viewModelScope.launch {
+            val res = repository.setUserBlocked(targetUid, blocked, reason)
+            _ownerActionMessage.value = res.fold(
+                onSuccess = {
+                    if (blocked) "User blocked from ULTRA FPS." else "User unblocked successfully."
+                },
+                onFailure = { err ->
+                    err.message ?: "Failed to update block status."
+                }
+            )
+        }
+    }
+
+    fun pushRemotePreset(
+        targetUid: String,
+        weaponClass: WeaponClass,
+        headshotFeel: HeadshotFeel,
+        dpiBoostPct: Int,
+        fireButtonPct: Int,
+        note: String
+    ) {
+        if (!isVerifiedOwner) return
+        viewModelScope.launch {
+            val res = repository.pushRemotePreset(
+                targetUid = targetUid,
+                weaponClass = weaponClass,
+                headshotFeel = headshotFeel,
+                dpiBoostPct = dpiBoostPct,
+                fireButtonPct = fireButtonPct,
+                note = note
+            )
+            _ownerActionMessage.value = res.fold(
+                onSuccess = { "Recommended preset sent (${weaponClass.shortCode} • ${headshotFeel.shortCode})." },
+                onFailure = { err -> err.message ?: "Failed to send preset." }
+            )
+        }
+    }
+
+    fun clearOwnerActionMessage() {
+        _ownerActionMessage.value = null
+    }
+
     private fun buildSummary(users: List<AppUserRecord>): OwnerAnalyticsSummary {
         val now = System.currentTimeMillis()
         val activeNowCutoff = now - 15L * 60L * 1000L
@@ -122,6 +190,7 @@ class OwnerAnalyticsViewModel(
 
         var activeNow = 0
         var activeToday = 0
+        var blockedCount = 0
         var totalBoosts = 0L
         val tierMap = DeviceTier.entries.associateWith { 0 }.toMutableMap()
 
@@ -129,6 +198,7 @@ class OwnerAnalyticsViewModel(
             val seenAt = user.lastActiveEpochMs()
             if (seenAt >= activeNowCutoff) activeNow++
             if (seenAt >= activeTodayCutoff) activeToday++
+            if (user.isBlocked) blockedCount++
             totalBoosts += user.boostCount.coerceAtLeast(0L)
             val tier = user.safeDeviceTier()
             tierMap[tier] = (tierMap[tier] ?: 0) + 1
@@ -139,6 +209,7 @@ class OwnerAnalyticsViewModel(
             activeNowUsers = activeNow,
             activeTodayUsers = activeToday,
             totalBoosts = totalBoosts,
+            blockedUsers = blockedCount,
             tierCounts = tierMap,
             recentUsers = users.take(50)
         )

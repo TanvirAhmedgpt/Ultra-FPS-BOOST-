@@ -208,3 +208,106 @@ test("Admins collection forbids client writes and list queries", async () => {
     createdAt: new Date(Date.now() - 1000),
   }));
 });
+
+test("Red Team: Regular user CANNOT self-set isBlocked or remotePreset on create or update", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore(DATABASE_ID);
+
+  await assertFails(
+    aliceDb.collection("app_users").doc(ALICE_UID).set(validCreatePayload(ALICE_UID, { isBlocked: true }))
+  );
+  await assertFails(
+    aliceDb.collection("app_users").doc(ALICE_UID).set(validCreatePayload(ALICE_UID, { remoteWeapon: "ALL_ROUND" }))
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("app_users").doc(ALICE_UID).set(validCreatePayload(ALICE_UID))
+  );
+
+  await assertFails(
+    aliceDb.collection("app_users").doc(ALICE_UID).update({
+      isBlocked: false,
+      updatedAt: new Date(Date.now() - 100),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("app_users").doc(ALICE_UID).update({
+      remoteWeapon: "ONE_TAP",
+      remotePresetId: "fake_id",
+      updatedAt: new Date(Date.now() - 100),
+    })
+  );
+});
+
+test("Verified Owner CAN block/unblock a user and push validated remote preset", async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore(DATABASE_ID).collection("app_users").doc(ALICE_UID).set(
+      validCreatePayload(ALICE_UID, { userEmail: "alice@example.com" })
+    );
+  });
+
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, {
+    email: OWNER_EMAIL,
+    email_verified: true,
+  }).firestore(DATABASE_ID);
+
+  // Block Alice
+  await assertSucceeds(
+    ownerDb.collection("app_users").doc(ALICE_UID).update({
+      isBlocked: true,
+      blockReason: "Account suspended by admin",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Push remote preset
+  await assertSucceeds(
+    ownerDb.collection("app_users").doc(ALICE_UID).update({
+      remoteWeapon: "ALL_ROUND",
+      remoteFeel: "PRO",
+      remoteDpiPct: 6,
+      remoteFirePct: 44,
+      remoteNote: "Best BR Rank setup for your phone!",
+      remotePresetId: "preset_1700000001",
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+
+  // Out-of-bounds DPI or invalid weapon enum rejected even for owner
+  await assertFails(
+    ownerDb.collection("app_users").doc(ALICE_UID).update({
+      remoteDpiPct: 50,
+      updatedAt: new Date(Date.now() - 100),
+    })
+  );
+  await assertFails(
+    ownerDb.collection("app_users").doc(ALICE_UID).update({
+      remoteWeapon: "INVALID_GUN",
+      updatedAt: new Date(Date.now() - 100),
+    })
+  );
+
+  // Blocked Alice can still READ her own doc (so the app displays Access Restricted)
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore(DATABASE_ID);
+  const snap = await assertSucceeds(aliceDb.collection("app_users").doc(ALICE_UID).get());
+  if (snap.data().isBlocked !== true) {
+    throw new Error("Expected isBlocked == true on Alice's doc");
+  }
+  if (snap.data().remoteWeapon !== "ALL_ROUND") {
+    throw new Error("Expected remoteWeapon == ALL_ROUND on Alice's doc");
+  }
+  // Alice CANNOT unblock herself
+  await assertFails(
+    aliceDb.collection("app_users").doc(ALICE_UID).update({
+      isBlocked: false,
+      blockReason: "",
+      updatedAt: new Date(Date.now() - 100),
+    })
+  );
+});
+

@@ -66,6 +66,40 @@
           "type": "string",
           "description": "Approximate network ISP label resolved from IP."
         },
+        "isBlocked": {
+          "type": "boolean",
+          "description": "Owner-only access restriction flag. True locks the user on the Access Restricted screen."
+        },
+        "blockReason": {
+          "type": "string",
+          "description": "Owner-only optional reason shown on the Access Restricted screen (max 160 chars)."
+        },
+        "remoteWeapon": {
+          "type": "string",
+          "enum": ["", "ALL_ROUND", "ONE_TAP", "SMG_DRAG", "AR_PRECISION", "AWM_SNIPER"],
+          "description": "Owner-recommended WeaponClass preset pushed for 1-tap user apply."
+        },
+        "remoteFeel": {
+          "type": "string",
+          "enum": ["", "STEADY", "PRO", "SNAP"],
+          "description": "Owner-recommended HeadshotFeel miss-fixer pushed for 1-tap user apply."
+        },
+        "remoteDpiPct": {
+          "type": "integer",
+          "description": "Owner-recommended safe DPI boost percentage (0..20)."
+        },
+        "remoteFirePct": {
+          "type": "integer",
+          "description": "Owner-recommended Free Fire fire button percentage (35..65)."
+        },
+        "remoteNote": {
+          "type": "string",
+          "description": "Optional owner coaching message shown in the Remote Preset recommendation dialog (max 1500 chars)."
+        },
+        "remotePresetId": {
+          "type": "string",
+          "description": "Unique identifier for the pushed preset so clients prompt once until updated."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",

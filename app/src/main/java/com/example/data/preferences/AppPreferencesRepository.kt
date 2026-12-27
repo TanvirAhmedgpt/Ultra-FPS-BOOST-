@@ -53,7 +53,7 @@ data class UserSettings(
     val updateManifestUrl: String = ReleaseConfig.DEFAULT_MANIFEST_URL,
     val lastUpdateCheckMs: Long = 0L,
     val lastNotifiedUpdateVersion: Int = 0,
-    val weaponClass: WeaponClass = WeaponClass.ONE_TAP,
+    val weaponClass: WeaponClass = WeaponClass.ALL_ROUND,
     val headMarkerEnabled: Boolean = true,
     val fireButtonGuideEnabled: Boolean = false,
     val fireGuideX: Int = -1,
@@ -68,7 +68,8 @@ data class UserSettings(
     val pendingUpdateNotes: String = "",
     val pendingUpdateReminderStep: Int = 0,
     val pendingUpdateNextFireMs: Long = 0L,
-    val gameProfiles: Map<String, GameAutoProfile> = emptyMap()
+    val gameProfiles: Map<String, GameAutoProfile> = emptyMap(),
+    val lastHandledRemotePresetId: String = ""
 )
 
 class AppPreferencesRepository(private val context: Context) {
@@ -118,6 +119,7 @@ class AppPreferencesRepository(private val context: Context) {
         val PENDING_UPDATE_STEP = intPreferencesKey("pending_update_step")
         val PENDING_UPDATE_NEXT_FIRE_MS = longPreferencesKey("pending_update_next_fire_ms")
         val GAME_PROFILES_JSON = stringPreferencesKey("game_profiles_json")
+        val LAST_HANDLED_REMOTE_PRESET_ID = stringPreferencesKey("last_handled_remote_preset_id")
     }
 
     val settingsFlow: Flow<UserSettings> = context.ultraFpsDataStore.data.map { prefs ->
@@ -130,8 +132,8 @@ class AppPreferencesRepository(private val context: Context) {
         val savedUrl = prefs[Keys.UPDATE_MANIFEST_URL].orEmpty().ifBlank { ReleaseConfig.DEFAULT_MANIFEST_URL }
         val sensiName = prefs[Keys.SENSI_PRESET] ?: SensiPreset.BALANCED.name
         val sensiPreset = runCatching { SensiPreset.valueOf(sensiName) }.getOrDefault(SensiPreset.BALANCED)
-        val weaponName = prefs[Keys.WEAPON_CLASS] ?: WeaponClass.ONE_TAP.name
-        val weaponClass = runCatching { WeaponClass.valueOf(weaponName) }.getOrDefault(WeaponClass.ONE_TAP)
+        val weaponName = prefs[Keys.WEAPON_CLASS] ?: WeaponClass.ALL_ROUND.name
+        val weaponClass = runCatching { WeaponClass.valueOf(weaponName) }.getOrDefault(WeaponClass.ALL_ROUND)
         val feelName = prefs[Keys.HEADSHOT_FEEL] ?: HeadshotFeel.PRO.name
         val headshotFeel = runCatching { HeadshotFeel.valueOf(feelName) }.getOrDefault(HeadshotFeel.PRO)
         val cadenceName = prefs[Keys.UPDATE_REMINDER_CADENCE] ?: UpdateReminderCadence.ESCALATING.name
@@ -180,7 +182,8 @@ class AppPreferencesRepository(private val context: Context) {
             pendingUpdateNotes = prefs[Keys.PENDING_UPDATE_NOTES].orEmpty(),
             pendingUpdateReminderStep = (prefs[Keys.PENDING_UPDATE_STEP] ?: 0).coerceAtLeast(0),
             pendingUpdateNextFireMs = prefs[Keys.PENDING_UPDATE_NEXT_FIRE_MS] ?: 0L,
-            gameProfiles = GameProfileCodec.decode(prefs[Keys.GAME_PROFILES_JSON])
+            gameProfiles = GameProfileCodec.decode(prefs[Keys.GAME_PROFILES_JSON]),
+            lastHandledRemotePresetId = prefs[Keys.LAST_HANDLED_REMOTE_PRESET_ID].orEmpty()
         )
     }
 
@@ -387,6 +390,12 @@ class AppPreferencesRepository(private val context: Context) {
             if (current.remove(packageName) != null) {
                 prefs[Keys.GAME_PROFILES_JSON] = GameProfileCodec.encode(current)
             }
+        }
+    }
+
+    suspend fun setLastHandledRemotePresetId(presetId: String) {
+        context.ultraFpsDataStore.edit { prefs ->
+            prefs[Keys.LAST_HANDLED_REMOTE_PRESET_ID] = presetId.trim().take(64)
         }
     }
 }

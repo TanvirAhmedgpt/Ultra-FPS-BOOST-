@@ -72,14 +72,20 @@ class SensiEngineTest {
         val lowEndOneTap = com.example.engine.WeaponSensiEngine.calculate(3_000L, 60f, com.example.model.WeaponClass.ONE_TAP)
         val flagshipOneTap = com.example.engine.WeaponSensiEngine.calculate(12_000L, 120f, com.example.model.WeaponClass.ONE_TAP)
         val awmPlan = com.example.engine.WeaponSensiEngine.calculate(6_000L, 90f, com.example.model.WeaponClass.AWM_SNIPER)
+        val allRound = com.example.engine.WeaponSensiEngine.calculate(6_000L, 90f, com.example.model.WeaponClass.ALL_ROUND)
 
         assertTrue("Expected higher General sensi on low-end 60Hz than flagship 120Hz", lowEndOneTap.general >= flagshipOneTap.general)
         assertTrue("0-200 scale General should stay within 165..200", lowEndOneTap.general in 165..200 && flagshipOneTap.general in 165..200)
+        assertTrue("ALL_ROUND General should sit comfortably between AR and 1-Tap", allRound.general in 175..198)
+        assertTrue("ALL_ROUND Red Dot should be strong for SMG/AR drag", allRound.redDot in 165..194)
+        assertTrue("ALL_ROUND Sniper Scope should support AWM flicks", allRound.sniperScope in 88..110)
         assertTrue("AWM Sniper Scope should be lower for flick precision", awmPlan.sniperScope in 80..110)
         assertTrue("Fire button should remain in 40..52 sweet spot", flagshipOneTap.fireButtonSizePct in 40..52)
         assertEquals(com.example.model.SensiPreset.FAST_DRAG, flagshipOneTap.recommendedPreset)
 
-        var w = com.example.model.WeaponClass.ONE_TAP
+        var w = com.example.model.WeaponClass.ALL_ROUND
+        w = w.next()
+        assertEquals(com.example.model.WeaponClass.ONE_TAP, w)
         w = w.next()
         assertEquals(com.example.model.WeaponClass.SMG_DRAG, w)
         w = w.next()
@@ -87,7 +93,7 @@ class SensiEngineTest {
         w = w.next()
         assertEquals(com.example.model.WeaponClass.AWM_SNIPER, w)
         w = w.next()
-        assertEquals(com.example.model.WeaponClass.ONE_TAP, w)
+        assertEquals(com.example.model.WeaponClass.ALL_ROUND, w)
     }
 
     @Test
@@ -182,5 +188,27 @@ class SensiEngineTest {
 
         assertTrue(com.example.model.GameProfileCodec.decode("not json").isEmpty())
         assertTrue(com.example.model.GameProfileCodec.decode(null).isEmpty())
+    }
+
+    @Test
+    fun adjustForManualDpi_balancesSlidersAtHighAndZeroDpi() {
+        val base = com.example.engine.WeaponSensiEngine.calculate(
+            totalRamMb = 6_000L,
+            maxRefreshHz = 90f,
+            weaponClass = com.example.model.WeaponClass.ONE_TAP,
+            feel = com.example.model.HeadshotFeel.PRO,
+            smallestWidthDp = 411
+        )
+        val highDpi = com.example.engine.WeaponSensiEngine.adjustForManualDpi(base, 20)
+        val stockDpi = com.example.engine.WeaponSensiEngine.adjustForManualDpi(base, 0)
+
+        assertTrue("High +20% DPI should lower General to avoid overshoot (${highDpi.general} < ${base.general})", highDpi.general < base.general)
+        assertTrue("High +20% DPI should lower Red Dot (${highDpi.redDot} < ${base.redDot})", highDpi.redDot < base.redDot)
+        assertTrue("Stock 0% DPI should keep General >= base (${stockDpi.general} >= ${base.general})", stockDpi.general >= base.general)
+
+        val clip = com.example.engine.WeaponSensiEngine.formatForClipboard(highDpi, com.example.model.HeadshotFeel.PRO, "TestPhone")
+        assertTrue(clip.contains("General: ${highDpi.general}"))
+        assertTrue(clip.contains("Red Dot: ${highDpi.redDot}"))
+        assertTrue(clip.contains("manually in Free Fire"))
     }
 }

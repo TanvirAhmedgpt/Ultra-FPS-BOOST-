@@ -210,6 +210,13 @@ enum class WeaponClass(
     val subtitleEn: String,
     val subtitleBn: String
 ) {
+    ALL_ROUND(
+        labelEn = "BR All-Round (Recommended)",
+        labelBn = "BR অল-রাউন্ড (সব গান একসাথে)",
+        shortCode = "ALL",
+        subtitleEn = "1 setup for 1-Tap SG • SMG • AR • AWM — no mid-match switching!",
+        subtitleBn = "১ সেটিংয়েই SG • SMG • AR • AWM — ম্যাচের মধ্যে বদলাতে হবে না!"
+    ),
     ONE_TAP(
         labelEn = "1-Tap SG",
         labelBn = "১-ট্যাপ SG",
@@ -240,10 +247,11 @@ enum class WeaponClass(
     );
 
     fun next(): WeaponClass = when (this) {
+        ALL_ROUND -> ONE_TAP
         ONE_TAP -> SMG_DRAG
         SMG_DRAG -> AR_PRECISION
         AR_PRECISION -> AWM_SNIPER
-        AWM_SNIPER -> ONE_TAP
+        AWM_SNIPER -> ALL_ROUND
     }
 }
 

@@ -30,7 +30,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.GpsFixed
-import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -653,13 +653,38 @@ fun SetupGuideScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        cheatPlans.chunked(2).forEach { pair ->
+                        val allPlan = cheatPlans.firstOrNull { it.weaponClass == WeaponClass.ALL_ROUND }
+                        if (allPlan != null) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(VoidBlack.copy(alpha = 0.72f))
+                                    .border(1.5.dp, EmeraldSafe.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                                    .padding(10.dp)
+                            ) {
+                                Text(
+                                    text = "★ ALL-ROUND (BR RANK) — 1 SETUP FOR ALL GUNS",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                    color = EmeraldSafe
+                                )
+                                Text(
+                                    text = "GEN ${allPlan.general} | RED ${allPlan.redDot} | 2X ${allPlan.scope2x} | 4X ${allPlan.scope4x} | SNP ${allPlan.sniperScope} | BTN ${allPlan.fireButtonSizePct}%",
+                                    fontFamily = JetBrainsMonoFamily,
+                                    fontSize = 9.5.sp,
+                                    color = TextPrimary
+                                )
+                            }
+                        }
+                        cheatPlans.filter { it.weaponClass != WeaponClass.ALL_ROUND }.chunked(2).forEach { pair ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 pair.forEach { p ->
                                     val accent = when (p.weaponClass) {
+                                        WeaponClass.ALL_ROUND -> EmeraldSafe
                                         WeaponClass.ONE_TAP -> ElectricCyan
                                         WeaponClass.SMG_DRAG -> EmeraldSafe
                                         WeaponClass.AR_PRECISION -> PlasmaPurple
@@ -709,7 +734,7 @@ fun SetupGuideScreen(
             item {
                 HudPanel(borderColor = HudBorder) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.HelpOutline, contentDescription = null, tint = PlasmaPurple, modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = null, tint = PlasmaPurple, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = localizedText(languageMode, "TROUBLESHOOTING FAQ", "সমস্যা ও সমাধান (FAQ)"),
